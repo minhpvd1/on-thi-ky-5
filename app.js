@@ -1617,16 +1617,18 @@
       nodeEl.classList.toggle("mm-node-mastered", mmState.masteredIds.has(nid));
     });
   }
-  btnStepNext.addEventListener("click", () => stepRevealNext());
-  btnStepPrev.addEventListener("click", () => stepHidePrev());
-  btnStepReset.addEventListener("click", () => resetAllRevealed());
+  if (btnStepNext) btnStepNext.addEventListener("click", () => stepRevealNext());
+  if (btnStepPrev) btnStepPrev.addEventListener("click", () => stepHidePrev());
+  if (btnStepReset) btnStepReset.addEventListener("click", () => resetAllRevealed());
 
-  btnAppearance.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const isHidden = popoverEl.hidden;
-    popoverEl.hidden = !isHidden;
-    btnAppearance.setAttribute("aria-expanded", String(isHidden));
-  });
+  if (btnAppearance) {
+    btnAppearance.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const isHidden = popoverEl.hidden;
+      popoverEl.hidden = !isHidden;
+      btnAppearance.setAttribute("aria-expanded", String(isHidden));
+    });
+  }
 
   document.addEventListener("click", (e) => {
     if (!popoverEl.hidden && !popoverEl.contains(e.target) && e.target !== btnAppearance) {
