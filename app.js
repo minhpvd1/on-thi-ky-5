@@ -405,6 +405,7 @@
             <div class="card-header">
               <h3 class="card-title">${sec.titleHtml || escHtml(sec.title)}</h3>
               <div class="card-actions">
+                <button type="button" class="card-mm-btn" title="Mở Sơ đồ tư duy hoàn chỉnh của cả câu này">🌿 Sơ đồ câu</button>
                 <button class="status-btn" data-active="${st}" title="Bấm để chuyển: Chưa thuộc → Đang chép → Đã thuộc">${STATUS_LABEL[st]}</button>
               </div>
             </div>
@@ -799,9 +800,30 @@
     };
   }
 
+  function condenseRootQuestion(raw) {
+    const t = (raw || "").trim();
+    if (t.length <= 84) return t;
+    const words = t.split(/\s+/);
+    let acc = "";
+    for (const w of words) {
+      if ((acc + " " + w).trim().length > 80) break;
+      acc = (acc + " " + w).trim();
+    }
+    return acc + "…";
+  }
+
+  function capTreeDepth(node, depth = 0) {
+    if (depth >= 3) {
+      node.children = [];
+      return;
+    }
+    (node.children || []).forEach((ch) => capTreeDepth(ch, depth + 1));
+  }
+
   function parseCardToMindMapTree(cardEl) {
     const titleEl = cardEl && cardEl.querySelector(".card-title");
-    const rootLabel = titleEl ? titleEl.textContent.trim() : "Sơ đồ cả câu";
+    const rawTitle = titleEl ? titleEl.textContent.trim() : "Sơ đồ cả câu";
+    const rootLabel = condenseRootQuestion(rawTitle);
     const children = [];
     if (cardEl) {
       const blks = Array.from(cardEl.querySelectorAll(".card-body .study-block"));
@@ -813,18 +835,23 @@
           curSub = { label: clean.text.replace(/:$/, ""), children: [] };
           children.push(curSub);
         } else {
-          const btype = b.classList.contains("blk-table") ? "table" : "text";
+          const isTable = b.classList.contains("blk-table");
+          // Skip redundant summary comparison tables if sibling bullet branches already exist
+          const siblingList = curSub ? curSub.children : children;
+          if (isTable && siblingList.length >= 2) return;
+
+          const btype = isTable ? "table" : "text";
           const subTree = parseBlockToMindMapTree(clean.text, clean.html, btype);
           const branchNode = {
             label: subTree.root.label,
             children: subTree.root.children,
           };
-          if (curSub) curSub.children.push(branchNode);
-          else children.push(branchNode);
+          siblingList.push(branchNode);
         }
       });
     }
     const rootNode = { label: rootLabel, sublabel: "", children };
+    capTreeDepth(rootNode, 0);
     const metaState = { seq: 0, flatNodes: [], parentMap: new Map() };
     assignTreeMeta(rootNode, 0, 0, metaState);
     const parentById = new Map();
@@ -1107,19 +1134,22 @@
     return { revealedIds, revealStack };
   }
 
-  function openMindMapModal(blk, scope = "block") {
-    if (!blk) return;
-    const cardEl = blk.closest(".study-card");
+  function openMindMapModal(targetEl, scope = "block") {
+    if (!targetEl) return;
+    const isCardTarget = targetEl.classList.contains("study-card");
+    const cardEl = isCardTarget ? targetEl : targetEl.closest(".study-card");
+    const blk = isCardTarget ? (cardEl.querySelector(".study-block") || null) : targetEl;
     const useCardScope = scope === "card" && cardEl;
-    const clean = getBlockCleanData(blk);
+    const clean = blk ? getBlockCleanData(blk) : { text: "", html: "" };
     const tree = useCardScope
       ? parseCardToMindMapTree(cardEl)
-      : parseBlockToMindMapTree(clean.text, clean.html, blk.classList.contains("blk-table") ? "table" : "text");
+      : parseBlockToMindMapTree(clean.text, clean.html, blk && blk.classList.contains("blk-table") ? "table" : "text");
 
     const { revealedIds, revealStack } = applyDisclosurePreset(tree, prefs.mindmapStyle || "step");
 
     mmState = {
       blk,
+      cardEl,
       scope: useCardScope ? "card" : "block",
       tree,
       revealedIds,
@@ -1138,13 +1168,21 @@
         b.classList.toggle("active", b.dataset.mmScope === mmState.scope);
       });
     }
+    if (mmBtnPrevBlk) mmBtnPrevBlk.textContent = mmState.scope === "card" ? "‹ Câu" : "‹ Đoạn";
+    if (mmBtnNextBlk) mmBtnNextBlk.textContent = mmState.scope === "card" ? "Câu ›" : "Đoạn ›";
     if (mmOrigStrip) {
-      mmOrigStrip.innerHTML = useCardScope && cardEl ? cardEl.querySelector(".card-body").innerHTML : clean.html;
+      if (useCardScope && cardEl) {
+        const cardBodyClone = cardEl.querySelector(".card-body").cloneNode(true);
+        cardBodyClone.querySelectorAll(".blk-mm-btn").forEach((el) => el.remove());
+        mmOrigStrip.innerHTML = cardBodyClone.innerHTML;
+      } else {
+        mmOrigStrip.innerHTML = clean.html;
+      }
       mmOrigStrip.hidden = true;
     }
     if (mmBtnOrig) mmBtnOrig.classList.remove("active");
     mmModalEl.hidden = false;
-    setActiveBlock(blk, false, true);
+    if (blk) setActiveBlock(blk, false, true);
     requestAnimationFrame(() => renderMindMapStage(true));
   }
 
@@ -1259,12 +1297,22 @@
   }
 
   function mmSwitchSiblingBlock(delta) {
-    if (!mmState || !mmState.blk) return;
+    if (!mmState) return;
+    if (mmState.scope === "card" && mmState.cardEl) {
+      const cards = Array.from(paperSheetEl.querySelectorAll(".study-card:not(.filtered-out)"));
+      const idx = cards.indexOf(mmState.cardEl);
+      if (idx === -1) return;
+      const nextIdx = Math.max(0, Math.min(cards.length - 1, idx + delta));
+      if (nextIdx === idx) return;
+      openMindMapModal(cards[nextIdx], "card");
+      return;
+    }
+    if (!mmState.blk) return;
     const idx = readableBlocks.indexOf(mmState.blk);
     if (idx === -1) return;
     const nextIdx = Math.max(0, Math.min(readableBlocks.length - 1, idx + delta));
     if (nextIdx === idx) return;
-    openMindMapModal(readableBlocks[nextIdx]);
+    openMindMapModal(readableBlocks[nextIdx], "block");
   }
 
   function setStudyMode(nextMode) {
@@ -1379,6 +1427,13 @@
   }
 
   paperSheetEl.addEventListener("click", (e) => {
+    const cardMmBtn = e.target.closest(".card-mm-btn");
+    if (cardMmBtn) {
+      const card = cardMmBtn.closest(".study-card");
+      if (card) openMindMapModal(card, "card");
+      return;
+    }
+
     const statusBtn = e.target.closest(".status-btn");
     if (statusBtn) {
       const card = statusBtn.closest(".study-card");
