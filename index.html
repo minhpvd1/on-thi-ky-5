@@ -35,56 +35,21 @@
     <div class="topbar-right">
       <input type="file" id="docx-file-input" accept=".docx" hidden />
 
-      <button id="btn-focus-dim" class="pill-btn toggle-btn" title="Tập trung dòng đang chép — làm mờ các đoạn khác (F)" aria-pressed="false">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path>
-        </svg>
-        <span class="btn-label">Tập trung</span>
-      </button>
-
-      <button id="btn-recall-item" class="pill-btn toggle-btn" title="Che hết — bấm dòng nào hiện dòng đó (H)" aria-pressed="false">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
-          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
-          <line x1="1" y1="1" x2="23" y2="23"></line>
-        </svg>
-        <span class="btn-label">Che từng ý</span>
-      </button>
-
-      <button id="btn-recall-step" class="pill-btn toggle-btn" title="Che hết — nhấn Space hoặc bấm nút để hiện từng dòng 1 (L)" aria-pressed="false">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="8" y1="6" x2="21" y2="6"></line>
-          <line x1="8" y1="12" x2="21" y2="12"></line>
-          <line x1="8" y1="18" x2="21" y2="18"></line>
-          <polyline points="3 6 4 7 6 5"></polyline>
-          <polyline points="3 12 4 13 6 11"></polyline>
-          <circle cx="4" cy="18" r="1"></circle>
-        </svg>
-        <span class="btn-label">Từng dòng</span>
-      </button>
-
-      <button id="btn-mindmap" class="pill-btn toggle-btn" title="Bật/Tắt chế độ Sơ đồ tư duy từng đoạn — bấm vào bất kỳ đoạn nào để vẽ sơ đồ (M)" aria-pressed="false">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="5" cy="12" r="2.2"></circle>
-          <circle cx="18" cy="6" r="2.2"></circle>
-          <circle cx="18" cy="12" r="2.2"></circle>
-          <circle cx="18" cy="18" r="2.2"></circle>
-          <path d="M7.2 12h4.3c1.8 0 1.8-6 4.3-6"></path>
-          <path d="M7.2 12h8.6"></path>
-          <path d="M7.2 12h4.3c1.8 0 1.8 6 4.3 6"></path>
-        </svg>
-        <span class="btn-label">Sơ đồ</span>
-      </button>
-
-      <div id="mindmap-style-group" class="mm-style-group" hidden role="group" aria-label="Kiểu mở sơ đồ tư duy">
-        <button class="mm-mode-btn active" data-mm-style="step" title="Mở từng nút một">Từng nhánh</button>
-        <button class="mm-mode-btn" data-mm-style="skeleton" title="Chỉ hiện khung xương các nhánh chính để tự nhẩm">Khung xương</button>
-        <button class="mm-mode-btn" data-mm-style="full" title="Hiện toàn bộ sơ đồ ngay">Hiện hết</button>
+      <div id="study-mode-seg" class="study-mode-seg" role="group" aria-label="Chế độ học">
+        <button type="button" class="sm-btn active" data-study-mode="read" title="Đọc và đánh dấu dòng đang chép (1)">Đọc chép</button>
+        <button type="button" class="sm-btn" data-study-mode="recall" title="Che đáp án để tự nhẩm — bấm từng ý hoặc nhấn Space mở từng dòng (H / 2)">Tự nhẩm</button>
+        <button type="button" class="sm-btn" data-study-mode="mindmap" title="Bấm vào bất kỳ đoạn nào để mở Sơ đồ tư duy (M / 3)">🌿 Sơ đồ</button>
       </div>
 
+      <button id="btn-search" class="icon-btn" title="Tìm kiếm nhanh (Ctrl+K hoặc /)" aria-label="Tìm kiếm">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+        </svg>
+      </button>
+
       <div class="popover-anchor">
-        <button id="btn-appearance" class="pill-btn" title="Màu nền dịu mắt, cỡ chữ &amp; độ ấm" aria-expanded="false" aria-controls="appearance-popover">
+        <button id="btn-appearance" class="pill-btn" title="Màu nền dịu mắt, cỡ chữ &amp; tùy chọn" aria-expanded="false" aria-controls="appearance-popover">
           <span class="aa-icon">Aa</span>
         </button>
 
@@ -157,6 +122,11 @@
             </div>
             <input id="range-warmth" type="range" min="0" max="20" step="2" value="0" />
           </div>
+
+          <div class="pop-section pop-actions-row">
+            <button id="btn-focus-dim" type="button" class="pop-action-btn" aria-pressed="false" title="Làm mờ các đoạn xung quanh dòng đang chép (F)">👁 Tập trung dòng chép</button>
+            <button id="btn-open-docx" type="button" class="pop-action-btn" title="Mở hoặc kéo thả file .docx khác">+ Mở .docx</button>
+          </div>
         </div>
       </div>
     </div>
@@ -214,19 +184,13 @@
   <!-- Subtle Bottom Keyboard Hint Bar -->
   <footer class="hint-bar" role="contentinfo">
     <div class="hint-items">
-      <span class="hint-mid"><kbd>Click</kbd> / <kbd>J</kbd><kbd>K</kbd> chép</span>
-      <span class="sep hint-mid">·</span>
-      <span><kbd>F</kbd> Tập trung</span>
+      <span><kbd>J</kbd>/<kbd>K</kbd> chuyển ý</span>
       <span class="sep">·</span>
-      <span><kbd>H</kbd> Che từng ý</span>
+      <span><kbd>Space</kbd> mở tiếp</span>
       <span class="sep">·</span>
-      <span><kbd>L</kbd> Từng dòng</span>
+      <span><kbd>F</kbd> tập trung</span>
       <span class="sep">·</span>
-      <span><kbd>M</kbd> Sơ đồ đoạn</span>
-      <span class="sep hint-extra">·</span>
-      <span class="hint-extra"><kbd>Space</kbd> Hé lộ</span>
-      <span class="sep hint-extra">·</span>
-      <span class="hint-extra"><kbd>Ctrl+K</kbd> Tìm</span>
+      <span><kbd>Ctrl+K</kbd> tìm</span>
     </div>
     <div id="cursor-indicator" class="cursor-indicator">Sẵn sàng chép bài</div>
   </footer>
@@ -276,23 +240,10 @@
             <button type="button" class="mm-mode-btn" data-mm-style="skeleton" title="Chỉ hiện khung xương nhánh chính">Khung xương</button>
             <button type="button" class="mm-mode-btn" data-mm-style="full">Hiện hết</button>
           </div>
-          <button type="button" id="mm-btn-prev" class="mm-hdr-btn" title="Thu lại 1 nút (← / Backspace)">◀ Thu 1</button>
-          <button type="button" id="mm-btn-next" class="mm-hdr-btn mm-hdr-primary" title="Mở thêm 1 nút tiếp theo (Space / →)">▶ +1 nút</button>
-          <button type="button" id="mm-btn-reset" class="mm-hdr-btn" title="Thu gọn về mỗi nút gốc (R)">↺ Gốc</button>
         </div>
 
         <div class="mm-header-right">
-          <div class="mm-style-group" id="mm-layout-group" role="group" aria-label="Bố cục sơ đồ">
-            <button type="button" class="mm-mode-btn active" data-mm-layout="balanced" title="Sơ đồ 2 bên cân đối kiểu Mind-Elixir / XMind">✦ 2 bên</button>
-            <button type="button" class="mm-mode-btn" data-mm-layout="right" title="Sơ đồ cây ngang trái sang phải kiểu Markmap">➔ Ngang</button>
-          </div>
-          <button type="button" id="mm-btn-prev-blk" class="mm-hdr-btn" title="Đoạn trước ([)">‹ Đoạn</button>
-          <button type="button" id="mm-btn-next-blk" class="mm-hdr-btn" title="Đoạn sau (])">Đoạn ›</button>
           <button type="button" id="mm-btn-orig" class="mm-hdr-btn" title="Xem hoặc ẩn văn bản gốc">Văn bản gốc</button>
-          <button type="button" id="mm-btn-fit" class="mm-hdr-btn" title="Căn vừa khung nhìn (0)">⊡</button>
-          <button type="button" id="mm-btn-zoom-out" class="mm-hdr-btn" title="Thu nhỏ">−</button>
-          <button type="button" id="mm-btn-zoom-in" class="mm-hdr-btn" title="Phóng to">+</button>
-          <button type="button" id="mm-btn-export" class="mm-hdr-btn" title="Tải ảnh SVG sắc nét">⬇ SVG</button>
           <button type="button" id="mm-btn-close" class="mm-hdr-btn" title="Đóng sơ đồ (Esc)">×</button>
         </div>
       </div>
@@ -302,23 +253,27 @@
           <svg id="mm-svg-links" class="mm-svg-links" aria-hidden="true"></svg>
           <div id="mm-nodes-layer" class="mm-nodes-layer"></div>
         </div>
+
+        <!-- Centered Calm Floating Step Bar -->
+        <div class="mm-floating-bar" role="toolbar" aria-label="Điều khiển từng nhánh">
+          <button type="button" id="mm-btn-prev-blk" class="mm-hdr-btn" title="Đoạn trước ([)">‹ Đoạn</button>
+          <button type="button" id="mm-btn-prev" class="mm-hdr-btn" title="Thu lại 1 nút (←)">◀ Thu 1</button>
+          <button type="button" id="mm-btn-next" class="mm-hdr-btn mm-hdr-primary" title="Mở thêm 1 nút tiếp theo (Space / →)">▶ Mở nhánh tiếp</button>
+          <button type="button" id="mm-btn-reset" class="mm-hdr-btn" title="Thu gọn về gốc (R)">↺ Gốc</button>
+          <button type="button" id="mm-btn-next-blk" class="mm-hdr-btn" title="Đoạn sau (])">Đoạn ›</button>
+        </div>
+
+        <!-- Bottom-Right Compact Canvas Tools -->
+        <div class="mm-canvas-tools" role="toolbar" aria-label="Công cụ khung vẽ">
+          <button type="button" id="mm-btn-layout" class="mm-hdr-btn" title="Đổi bố cục 2 bên / Ngang">✦ 2 bên</button>
+          <button type="button" id="mm-btn-fit" class="mm-hdr-btn" title="Căn vừa khung nhìn (0)">⊡</button>
+          <button type="button" id="mm-btn-zoom-out" class="mm-hdr-btn" title="Thu nhỏ">−</button>
+          <button type="button" id="mm-btn-zoom-in" class="mm-hdr-btn" title="Phóng to">+</button>
+          <button type="button" id="mm-btn-export" class="mm-hdr-btn" title="Tải ảnh SVG">⬇</button>
+        </div>
       </div>
 
       <div id="mm-orig-strip" class="mm-orig-strip" hidden></div>
-
-      <div class="mm-modal-footer">
-        <span><kbd>Space</kbd>/<kbd>→</kbd> mở 1 nút</span>
-        <span>·</span>
-        <span><kbd>←</kbd> thu 1</span>
-        <span>·</span>
-        <span>Kéo nền để di chuyển · Cuộn để zoom</span>
-        <span>·</span>
-        <span><kbd>0</kbd> vừa khung</span>
-        <span>·</span>
-        <span>Double-click nút để đánh dấu thuộc</span>
-        <span>·</span>
-        <span><kbd>Esc</kbd> đóng</span>
-      </div>
     </div>
   </div>
 

@@ -19,8 +19,7 @@
     warmth: 0,
     sidebarCollapsed: window.innerWidth <= 980,
     focusDim: false,
-    recallMode: "off", // "off" | "item" | "step"
-    mindmapActive: false,
+    studyMode: "read", // "read" | "recall" | "mindmap"
     mindmapStyle: "step", // "step" | "skeleton" | "full"
     mindmapLayout: "balanced", // "balanced" | "right"
     activeBookId: "qtnnl",
@@ -34,8 +33,11 @@
   };
 
   let prefs = loadJSON(STORAGE_PREFS, DEFAULT_PREFS);
-  if (prefs.recallMode === true) prefs.recallMode = "item";
-  else if (prefs.recallMode === false || !["off", "item", "step"].includes(prefs.recallMode)) prefs.recallMode = "off";
+  if (!["read", "recall", "mindmap"].includes(prefs.studyMode)) {
+    if (prefs.mindmapActive) prefs.studyMode = "mindmap";
+    else if (prefs.recallMode && prefs.recallMode !== "off") prefs.studyMode = "recall";
+    else prefs.studyMode = "read";
+  }
   if (!["full", "step", "skeleton"].includes(prefs.mindmapStyle)) prefs.mindmapStyle = "step";
   if (!["balanced", "right"].includes(prefs.mindmapLayout)) prefs.mindmapLayout = "balanced";
   if (window.innerWidth <= 980 && !localStorage.getItem(STORAGE_PREFS)) {
@@ -73,14 +75,11 @@
 
   const btnToggleSidebar = document.getElementById("btn-toggle-sidebar");
   const btnFocusDim = document.getElementById("btn-focus-dim");
-  const btnRecallItem = document.getElementById("btn-recall-item");
-  const btnRecallStep = document.getElementById("btn-recall-step");
-  const btnMindmap = document.getElementById("btn-mindmap");
-  const mindmapStyleGroup = document.getElementById("mindmap-style-group");
+  const studyModeSeg = document.getElementById("study-mode-seg");
   const mmModalEl = document.getElementById("mindmap-modal");
   const mmScopeGroup = document.getElementById("mm-scope-group");
   const mmModalStyleGroup = document.getElementById("mm-modal-style-group");
-  const mmLayoutGroup = document.getElementById("mm-layout-group");
+  const mmBtnLayout = document.getElementById("mm-btn-layout");
   const mmProgressPill = document.getElementById("mm-progress-pill");
   const mmBtnPrev = document.getElementById("mm-btn-prev");
   const mmBtnNext = document.getElementById("mm-btn-next");
@@ -189,19 +188,17 @@
 
     workspaceEl.classList.toggle("sidebar-collapsed", !!prefs.sidebarCollapsed);
     document.body.classList.toggle("focus-dim-on", !!prefs.focusDim);
-    btnFocusDim.setAttribute("aria-pressed", String(!!prefs.focusDim));
+    if (btnFocusDim) btnFocusDim.setAttribute("aria-pressed", String(!!prefs.focusDim));
 
-    const mode = prefs.recallMode || "off";
-    document.body.classList.toggle("recall-item-mode", mode === "item");
-    document.body.classList.toggle("recall-step-mode", mode === "step");
-    document.body.classList.toggle("block-mindmap-mode", !!prefs.mindmapActive);
-    btnRecallItem.setAttribute("aria-pressed", String(mode === "item"));
-    btnRecallStep.setAttribute("aria-pressed", String(mode === "step"));
-    if (btnMindmap) btnMindmap.setAttribute("aria-pressed", String(!!prefs.mindmapActive));
-    if (mindmapStyleGroup) {
-      mindmapStyleGroup.hidden = !prefs.mindmapActive;
-      mindmapStyleGroup.querySelectorAll(".mm-mode-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.mmStyle === prefs.mindmapStyle);
+    const mode = prefs.studyMode || "read";
+    document.body.classList.toggle("recall-mode", mode === "recall");
+    document.body.classList.toggle("recall-item-mode", mode === "recall");
+    document.body.classList.toggle("recall-step-mode", mode === "recall");
+    document.body.classList.toggle("block-mindmap-mode", mode === "mindmap");
+
+    if (studyModeSeg) {
+      studyModeSeg.querySelectorAll(".sm-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.studyMode === mode);
       });
     }
     if (mmModalStyleGroup) {
@@ -209,13 +206,11 @@
         b.classList.toggle("active", b.dataset.mmStyle === prefs.mindmapStyle);
       });
     }
-    if (mmLayoutGroup) {
-      mmLayoutGroup.querySelectorAll(".mm-mode-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.mmLayout === prefs.mindmapLayout);
-      });
+    if (mmBtnLayout) {
+      mmBtnLayout.textContent = prefs.mindmapLayout === "balanced" ? "✦ 2 bên" : "➔ Ngang";
     }
-    stepDockEl.hidden = mode !== "step";
-    syncDockLabels(mode);
+    if (stepDockEl) stepDockEl.hidden = mode !== "recall";
+    syncDockLabels();
 
     document.querySelectorAll("#theme-grid .theme-chip").forEach((el) => {
       el.classList.toggle("active", el.dataset.themeVal === prefs.theme);
@@ -399,10 +394,10 @@
       } else if (sec.kind === "card") {
         const st = getCardStatus(activeBook.id, sec.id);
         const bodyItems = sec.items
-          .map(
-            (b) =>
-              `<div class="study-block ${blockTypeClass(b.type)}" data-block-id="${escHtml(b.id)}">${b.html}</div>`
-          )
+          .map((b) => {
+            const mmQuick = b.type === "subheading" ? "" : '<button type="button" class="blk-mm-btn" title="Mở sơ đồ tư duy đoạn này">🌿</button>';
+            return `<div class="study-block ${blockTypeClass(b.type)}" data-block-id="${escHtml(b.id)}">${mmQuick}${b.html}</div>`;
+          })
           .join("");
 
         partsHtml.push(`
@@ -795,6 +790,15 @@
     return cnt;
   }
 
+  function getBlockCleanData(blk) {
+    const clone = blk.cloneNode(true);
+    clone.querySelectorAll(".blk-mm-btn").forEach((el) => el.remove());
+    return {
+      text: (clone.textContent || "").trim(),
+      html: clone.innerHTML,
+    };
+  }
+
   function parseCardToMindMapTree(cardEl) {
     const titleEl = cardEl && cardEl.querySelector(".card-title");
     const rootLabel = titleEl ? titleEl.textContent.trim() : "Sơ đồ cả câu";
@@ -803,14 +807,14 @@
       const blks = Array.from(cardEl.querySelectorAll(".card-body .study-block"));
       let curSub = null;
       blks.forEach((b) => {
-        const txt = (b.textContent || "").trim();
-        if (!txt) return;
+        const clean = getBlockCleanData(b);
+        if (!clean.text) return;
         if (b.classList.contains("blk-subheading")) {
-          curSub = { label: txt.replace(/:$/, ""), children: [] };
+          curSub = { label: clean.text.replace(/:$/, ""), children: [] };
           children.push(curSub);
         } else {
           const btype = b.classList.contains("blk-table") ? "table" : "text";
-          const subTree = parseBlockToMindMapTree(txt, b.innerHTML, btype);
+          const subTree = parseBlockToMindMapTree(clean.text, clean.html, btype);
           const branchNode = {
             label: subTree.root.label,
             children: subTree.root.children,
@@ -1076,9 +1080,10 @@
     if (!blk) return;
     const cardEl = blk.closest(".study-card");
     const useCardScope = scope === "card" && cardEl;
+    const clean = getBlockCleanData(blk);
     const tree = useCardScope
       ? parseCardToMindMapTree(cardEl)
-      : parseBlockToMindMapTree(blk.textContent || "", blk.innerHTML, blk.classList.contains("blk-table") ? "table" : "text");
+      : parseBlockToMindMapTree(clean.text, clean.html, blk.classList.contains("blk-table") ? "table" : "text");
 
     const { revealedIds, revealStack } = applyDisclosurePreset(tree, prefs.mindmapStyle || "step");
 
@@ -1103,7 +1108,7 @@
       });
     }
     if (mmOrigStrip) {
-      mmOrigStrip.innerHTML = useCardScope && cardEl ? cardEl.querySelector(".card-body").innerHTML : blk.innerHTML;
+      mmOrigStrip.innerHTML = useCardScope && cardEl ? cardEl.querySelector(".card-body").innerHTML : clean.html;
       mmOrigStrip.hidden = true;
     }
     if (mmBtnOrig) mmBtnOrig.classList.remove("active");
@@ -1144,7 +1149,7 @@
     revealedIds.add(candidate.id);
     revealStack.push(candidate.id);
     mmState.latestId = candidate.id;
-    renderMindMapStage(false);
+    renderMindMapStage(true);
     return true;
   }
 
@@ -1162,7 +1167,7 @@
     const targetNode = tree.flatNodes.find((n) => n.id === lastId);
     if (targetNode) removeSubtree(targetNode);
     mmState.latestId = revealStack.length ? revealStack[revealStack.length - 1] : tree.root.id;
-    renderMindMapStage(false);
+    renderMindMapStage(true);
     return true;
   }
 
@@ -1231,16 +1236,15 @@
     openMindMapModal(readableBlocks[nextIdx]);
   }
 
-  function toggleMindMapActive() {
-    const next = !prefs.mindmapActive;
-    if (!next) closeMindMapModal();
-    updatePref({ mindmapActive: next });
-    if (next) {
-      const label = prefs.mindmapStyle === "full" ? "Hiện hết" : "Từng nhánh";
-      showToast(`Sơ đồ đoạn (${label}): bấm vào bất kỳ đoạn nào để mở sơ đồ tư duy`);
-    } else {
-      showToast("Đã tắt chế độ Sơ đồ tư duy đoạn");
-    }
+  function setStudyMode(nextMode) {
+    if (!["read", "recall", "mindmap"].includes(nextMode)) return;
+    if (nextMode !== "mindmap") closeMindMapModal();
+    if (nextMode !== "recall") resetAllRevealed(true);
+    updatePref({ studyMode: nextMode });
+    if (nextMode === "read") showToast("Chế độ Đọc chép — bấm bất kỳ ý nào để đánh dấu đang chép");
+    else if (nextMode === "recall") showToast("Tự nhẩm: bấm vào ý để hé lộ hoặc nhấn Space mở từng dòng");
+    else showToast("Sơ đồ tư duy: bấm vào bất kỳ đoạn nào để vẽ sơ đồ");
+    updateRecallCounters();
   }
 
   function setMindMapStyle(style) {
@@ -1294,17 +1298,7 @@
   }
 
   function setRecallMode(targetMode) {
-    const nextMode = prefs.recallMode === targetMode ? "off" : targetMode;
-    resetAllRevealed(true);
-    updatePref({ recallMode: nextMode });
-    if (nextMode === "item") {
-      showToast("Che từng ý: bấm dòng nào hiện dòng đó (H)");
-    } else if (nextMode === "step") {
-      showToast("Từng dòng: nhấn Space hoặc bấm Hiện dòng tiếp (L)");
-    } else {
-      showToast("Đã tắt chế độ che nhẩm");
-    }
-    updateRecallCounters();
+    setStudyMode(prefs.studyMode === "recall" ? "read" : "recall");
   }
 
   function stepRevealNext(cardScope = null) {
@@ -1396,27 +1390,24 @@
 
     const card = e.target.closest(".study-card");
     const blk = e.target.closest(".study-block");
-    const mode = prefs.recallMode || "off";
+    const mode = prefs.studyMode || "read";
 
-    // If Mind Map mode is active, clicking any study-block opens the real SVG Mind-Map Stage Modal
-    if (prefs.mindmapActive && blk) {
+    // Quick 🌿 Mind-Map trigger button inside any block (works in any mode)
+    if (e.target.closest(".blk-mm-btn") && blk) {
       openMindMapModal(blk);
       return;
     }
 
-    if (mode === "item" && blk && blk.closest(".card-body")) {
-      blk.classList.toggle("block-revealed");
-      setActiveBlock(blk, false, true);
-      updateRecallCounters();
+    // If Mind Map mode is active, clicking any study-block opens the real SVG Mind-Map Stage Modal
+    if (mode === "mindmap" && blk) {
+      openMindMapModal(blk);
       return;
     }
 
-    if (mode === "step" && card && e.target.closest(".card-body")) {
-      if (blk && blk.classList.contains("block-revealed")) {
-        setActiveBlock(blk, false, true);
-      } else {
-        stepRevealNext(card);
-      }
+    if (mode === "recall" && blk && blk.closest(".card-body")) {
+      blk.classList.toggle("block-revealed");
+      setActiveBlock(blk, false, true);
+      updateRecallCounters();
       return;
     }
 
@@ -1520,15 +1511,19 @@
   // ========================================================================
   // UI Event Bindings & Keyboard Shortcuts
   // ========================================================================
-  btnToggleSidebar.addEventListener("click", () => updatePref({ sidebarCollapsed: !prefs.sidebarCollapsed }));
-  btnFocusDim.addEventListener("click", () => updatePref({ focusDim: !prefs.focusDim }));
-  btnRecallItem.addEventListener("click", () => setRecallMode("item"));
-  btnRecallStep.addEventListener("click", () => setRecallMode("step"));
-  if (btnMindmap) btnMindmap.addEventListener("click", toggleMindMapActive);
-  if (mindmapStyleGroup) {
-    mindmapStyleGroup.addEventListener("click", (e) => {
-      const btn = e.target.closest(".mm-mode-btn");
-      if (btn && btn.dataset.mmStyle) setMindMapStyle(btn.dataset.mmStyle);
+  if (btnToggleSidebar) btnToggleSidebar.addEventListener("click", () => updatePref({ sidebarCollapsed: !prefs.sidebarCollapsed }));
+  if (btnFocusDim) btnFocusDim.addEventListener("click", () => updatePref({ focusDim: !prefs.focusDim }));
+  if (studyModeSeg) {
+    studyModeSeg.addEventListener("click", (e) => {
+      const btn = e.target.closest(".sm-btn");
+      if (btn && btn.dataset.studyMode) setStudyMode(btn.dataset.studyMode);
+    });
+  }
+  if (mmBtnLayout) {
+    mmBtnLayout.addEventListener("click", () => {
+      const nextLayout = prefs.mindmapLayout === "balanced" ? "right" : "balanced";
+      updatePref({ mindmapLayout: nextLayout });
+      if (mmState) renderMindMapStage(true);
     });
   }
   if (mmModalStyleGroup) {
@@ -1560,15 +1555,6 @@
       const btn = e.target.closest(".mm-mode-btn");
       if (btn && btn.dataset.mmScope && mmState) {
         openMindMapModal(mmState.blk, btn.dataset.mmScope);
-      }
-    });
-  }
-  if (mmLayoutGroup) {
-    mmLayoutGroup.addEventListener("click", (e) => {
-      const btn = e.target.closest(".mm-mode-btn");
-      if (btn && btn.dataset.mmLayout) {
-        updatePref({ mindmapLayout: btn.dataset.mmLayout });
-        if (mmState) renderMindMapStage(true);
       }
     });
   }
@@ -1717,7 +1703,7 @@
     }
     if (inInput) return;
 
-    const mode = prefs.recallMode || "off";
+    const mode = prefs.studyMode || "read";
     if (mmModalEl && !mmModalEl.hidden) {
       if (e.key === " " || e.key === "ArrowRight" || e.key === "Enter") {
         e.preventDefault();
@@ -1746,13 +1732,13 @@
     if (e.key === "/") {
       e.preventDefault();
       openSearch();
-    } else if (mode === "step" && (e.key === " " || e.key === "Enter" || e.key.toLowerCase() === "j" || e.key === "ArrowDown")) {
+    } else if (mode === "recall" && (e.key === " " || e.key === "Enter")) {
       e.preventDefault();
       stepRevealNext();
-    } else if (mode === "step" && (e.key === "Backspace" || e.key.toLowerCase() === "k" || e.key === "ArrowUp")) {
+    } else if (mode === "recall" && e.key === "Backspace") {
       e.preventDefault();
       stepHidePrev();
-    } else if (mode === "step" && e.key.toLowerCase() === "r") {
+    } else if (mode === "recall" && e.key.toLowerCase() === "r") {
       e.preventDefault();
       resetAllRevealed();
     } else if (e.key.toLowerCase() === "j" || e.key === "ArrowDown") {
@@ -1764,15 +1750,15 @@
     } else if (e.key.toLowerCase() === "f") {
       e.preventDefault();
       updatePref({ focusDim: !prefs.focusDim });
-    } else if (e.key.toLowerCase() === "h") {
+    } else if (e.key.toLowerCase() === "h" || e.key === "2") {
       e.preventDefault();
-      setRecallMode("item");
-    } else if (e.key.toLowerCase() === "l") {
+      setStudyMode(mode === "recall" ? "read" : "recall");
+    } else if (e.key.toLowerCase() === "m" || e.key === "3") {
       e.preventDefault();
-      setRecallMode("step");
-    } else if (e.key.toLowerCase() === "m") {
+      setStudyMode(mode === "mindmap" ? "read" : "mindmap");
+    } else if (e.key === "1") {
       e.preventDefault();
-      toggleMindMapActive();
+      setStudyMode("read");
     } else if (e.key.toLowerCase() === "b") {
       e.preventDefault();
       updatePref({ sidebarCollapsed: !prefs.sidebarCollapsed });
@@ -1780,13 +1766,6 @@
       updatePref({ fontSize: Math.max(15, prefs.fontSize - 0.5) });
     } else if (e.key === "]") {
       updatePref({ fontSize: Math.min(24, prefs.fontSize + 0.5) });
-    } else if (e.key === " " && mode === "item") {
-      e.preventDefault();
-      const curBlk = readableBlocks[activeCursorIdx];
-      if (curBlk && curBlk.closest(".card-body")) {
-        curBlk.classList.toggle("block-revealed");
-        updateRecallCounters();
-      }
     }
   });
 
