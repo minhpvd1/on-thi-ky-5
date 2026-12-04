@@ -959,31 +959,127 @@ body.focus-dim-on .study-block.cursor-active {
   background: var(--bg-cursor-strong);
 }
 
-/* Active Recall Blur Mode */
-body.recall-mode .study-card:not(.revealed) .card-body {
-  filter: blur(6.5px);
+/* Active Recall Modes (Per-Item & Step-by-Step) */
+body.recall-item-mode .card-body .study-block:not(.block-revealed),
+body.recall-step-mode .card-body .study-block:not(.block-revealed) {
+  filter: blur(7px);
   user-select: none;
-  opacity: 0.58;
-  transition: filter 200ms ease, opacity 200ms ease;
+  opacity: 0.42;
+  background: var(--bg-subtle);
+  border-radius: 8px;
   cursor: pointer;
+  transition: filter 180ms ease, opacity 180ms ease, background 180ms ease;
 }
-body.recall-mode .study-card:not(.revealed) .card-body:hover {
-  filter: blur(3.5px);
-  opacity: 0.78;
+body.recall-item-mode .card-body .study-block:not(.block-revealed):hover {
+  opacity: 0.62;
 }
-body.recall-mode .study-card.revealed .card-body {
+body.recall-item-mode .card-body .study-block.block-revealed,
+body.recall-step-mode .card-body .study-block.block-revealed {
   filter: none;
   opacity: 1;
+  user-select: text;
+  transition: filter 180ms ease, opacity 180ms ease;
 }
-.recall-hint {
+body.recall-step-mode .card-body .study-block.block-step-latest {
+  border-left: 3px solid var(--accent);
+  background: var(--bg-cursor-strong);
+}
+
+.card-recall-bar {
   display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border);
   font-family: var(--font-sans);
   font-size: 12px;
-  color: var(--accent);
-  margin-bottom: 8px;
+  color: var(--ink-secondary);
 }
-body.recall-mode .study-card:not(.revealed) .recall-hint {
-  display: block;
+body.recall-item-mode .card-recall-bar,
+body.recall-step-mode .card-recall-bar {
+  display: flex;
+}
+.card-recall-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.card-recall-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.card-recall-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Floating Step-by-Step Dock */
+.step-dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--hintbar-h) + 10px);
+  transform: translateX(-50%);
+  z-index: 96;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-pop);
+  max-width: calc(100vw - 20px);
+}
+.step-dock[hidden] {
+  display: none;
+}
+.step-dock-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.step-dock-btn:hover {
+  border-color: var(--accent);
+}
+.step-dock-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.step-dock-btn.primary:hover {
+  filter: brightness(1.06);
+}
+.step-counter {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  padding: 0 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+body.recall-step-mode .paper-sheet {
+  padding-bottom: 116px;
 }
 
 /* Search Highlight */
@@ -1003,10 +1099,11 @@ mark.search-hl {
   height: var(--hintbar-h);
   background: var(--bg-sidebar);
   border-top: 1px solid var(--border);
-  padding: 0 16px;
+  padding: 0 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   font-size: 11.5px;
   color: var(--ink-muted);
   z-index: 90;
@@ -1014,9 +1111,12 @@ mark.search-hl {
 .hint-items {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .hint-items kbd {
   font-family: var(--font-sans);
@@ -1029,9 +1129,11 @@ mark.search-hl {
   color: var(--ink-secondary);
 }
 .cursor-indicator {
+  flex-shrink: 0;
   font-weight: 600;
   color: var(--accent);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Search Modal */
@@ -1151,10 +1253,20 @@ mark.search-hl {
 }
 .toast[hidden] { display: none; }
 
-/* Responsive */
+/* Responsive (Half-Screen & Mobile Optimization) */
 @media (max-width: 980px) {
   .brand-name, .btn-label { display: none; }
-  .paper-sheet { padding: 28px 22px 48px; }
+  .topbar { padding: 0 10px; gap: 6px; }
+  .topbar-left, .topbar-right { gap: 5px; }
+  .paper-sheet { padding: 20px 18px 80px; }
+  .study-card { padding: 16px 16px; margin-bottom: 16px; }
   .sidebar { position: fixed; top: var(--topbar-h); bottom: var(--hintbar-h); left: 0; z-index: 95; box-shadow: var(--shadow-pop); }
+  .hint-extra { display: none; }
   .hint-items { font-size: 11px; }
+}
+@media (max-width: 740px) {
+  .subtle-btn span { display: none; }
+  .hint-mid { display: none; }
+  .step-dock { gap: 5px; padding: 5px 8px; }
+  .step-dock-btn { font-size: 11.5px; padding: 5px 9px; }
 }

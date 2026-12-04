@@ -17,9 +17,9 @@
     lineHeight: "1.85",
     width: "standard",
     warmth: 0,
-    sidebarCollapsed: false,
+    sidebarCollapsed: window.innerWidth <= 980,
     focusDim: false,
-    recallMode: false,
+    recallMode: "off", // "off" | "item" | "step"
     activeBookId: "qtnnl",
   };
 
@@ -31,6 +31,12 @@
   };
 
   let prefs = loadJSON(STORAGE_PREFS, DEFAULT_PREFS);
+  if (prefs.recallMode === true) prefs.recallMode = "item";
+  else if (prefs.recallMode === false || !["off", "item", "step"].includes(prefs.recallMode)) prefs.recallMode = "off";
+  if (window.innerWidth <= 980 && !localStorage.getItem(STORAGE_PREFS)) {
+    prefs.sidebarCollapsed = true;
+  }
+
   let progress = loadJSON(STORAGE_PROGRESS, {});
   let cursors = loadJSON(STORAGE_CURSORS, {});
   let customBooks = loadJSON(STORAGE_CUSTOM_BOOKS, []);
@@ -40,6 +46,7 @@
   let activeFilter = "all";
   let readableBlocks = [];
   let activeCursorIdx = -1;
+  let stepHistory = [];
   let toastTimer = null;
 
   // DOM References
@@ -60,7 +67,13 @@
 
   const btnToggleSidebar = document.getElementById("btn-toggle-sidebar");
   const btnFocusDim = document.getElementById("btn-focus-dim");
-  const btnRecall = document.getElementById("btn-recall");
+  const btnRecallItem = document.getElementById("btn-recall-item");
+  const btnRecallStep = document.getElementById("btn-recall-step");
+  const stepDockEl = document.getElementById("step-dock");
+  const btnStepPrev = document.getElementById("btn-step-prev");
+  const btnStepNext = document.getElementById("btn-step-next");
+  const btnStepReset = document.getElementById("btn-step-reset");
+  const stepCounterEl = document.getElementById("step-counter");
   const btnAppearance = document.getElementById("btn-appearance");
   const popoverEl = document.getElementById("appearance-popover");
 
@@ -149,8 +162,12 @@
     document.body.classList.toggle("focus-dim-on", !!prefs.focusDim);
     btnFocusDim.setAttribute("aria-pressed", String(!!prefs.focusDim));
 
-    document.body.classList.toggle("recall-mode", !!prefs.recallMode);
-    btnRecall.setAttribute("aria-pressed", String(!!prefs.recallMode));
+    const mode = prefs.recallMode || "off";
+    document.body.classList.toggle("recall-item-mode", mode === "item");
+    document.body.classList.toggle("recall-step-mode", mode === "step");
+    btnRecallItem.setAttribute("aria-pressed", String(mode === "item"));
+    btnRecallStep.setAttribute("aria-pressed", String(mode === "step"));
+    stepDockEl.hidden = mode !== "step";
 
     document.querySelectorAll("#theme-grid .theme-chip").forEach((el) => {
       el.classList.toggle("active", el.dataset.themeVal === prefs.theme);
@@ -348,7 +365,13 @@
                 <button class="status-btn" data-active="${st}" title="Bấm để chuyển: Chưa thuộc → Đang chép → Đã thuộc">${STATUS_LABEL[st]}</button>
               </div>
             </div>
-            <div class="recall-hint">Đã che nội dung để nhẩm lại — bấm vào khung này hoặc nhấn Space để hé lộ</div>
+            <div class="card-recall-bar">
+              <span class="card-recall-count">Đã mở 0 / ${sec.items.length} ý</span>
+              <div class="card-recall-actions">
+                <button class="card-recall-btn card-reveal-all" type="button">Mở hết câu</button>
+                <button class="card-recall-btn card-hide-all" type="button">Che lại câu</button>
+              </div>
+            </div>
             <div class="card-body">${bodyItems}</div>
           </section>
         `);
@@ -358,6 +381,7 @@
     paperSheetEl.innerHTML = partsHtml.join("");
     readableBlocks = Array.from(paperSheetEl.querySelectorAll(".study-block"));
     activeCursorIdx = -1;
+    stepHistory = [];
 
     // Restore last cursor or scroll position for this book
     const saved = cursors[activeBook.id];
@@ -374,6 +398,7 @@
     }
 
     refreshProgressUI();
+    updateRecallCounters();
   }
 
   function switchBook(bookId) {
@@ -483,10 +508,102 @@
   });
 
   // Delegated clicks inside Paper Sheet
+  // ========================================================================
+  // Per-Item & Step-by-Step Recall Engine
+  // ========================================================================
+  function getAllCardBlocks() {
+    return Array.from(paperSheetEl.querySelectorAll(".study-card:not(.filtered-out) .card-body .study-block"));
+  }
+
+  function updateRecallCounters() {
+    const allBlks = getAllCardBlocks();
+    const openedAll = allBlks.filter((b) => b.classList.contains("block-revealed")).length;
+    stepCounterEl.textContent = `${openedAll} / ${allBlks.length}`;
+
+    paperSheetEl.querySelectorAll(".study-card").forEach((card) => {
+      const blks = card.querySelectorAll(".card-body .study-block");
+      const opened = card.querySelectorAll(".card-body .study-block.block-revealed").length;
+      const lbl = card.querySelector(".card-recall-count");
+      if (lbl) lbl.textContent = `Đã mở ${opened} / ${blks.length} ý`;
+    });
+  }
+
+  function clearLatestStepHighlight() {
+    paperSheetEl.querySelectorAll(".block-step-latest").forEach((el) => el.classList.remove("block-step-latest"));
+  }
+
+  function resetAllRevealed(silent = false) {
+    paperSheetEl.querySelectorAll(".block-revealed").forEach((el) => el.classList.remove("block-revealed"));
+    clearLatestStepHighlight();
+    stepHistory = [];
+    updateRecallCounters();
+    if (!silent) showToast("Đã che lại toàn bộ các dòng");
+  }
+
+  function setRecallMode(targetMode) {
+    const nextMode = prefs.recallMode === targetMode ? "off" : targetMode;
+    resetAllRevealed(true);
+    updatePref({ recallMode: nextMode });
+    if (nextMode === "item") {
+      showToast("Che từng ý: bấm dòng nào hiện dòng đó (H)");
+    } else if (nextMode === "step") {
+      showToast("Từng dòng: nhấn Space hoặc bấm Hiện dòng tiếp (L)");
+    } else {
+      showToast("Đã tắt chế độ che nhẩm");
+    }
+  }
+
+  function stepRevealNext(cardScope = null) {
+    let nextBlk = null;
+    if (cardScope) {
+      nextBlk = cardScope.querySelector(".card-body .study-block:not(.block-revealed)");
+    } else {
+      const allBlks = getAllCardBlocks();
+      const curBlk = readableBlocks[activeCursorIdx];
+      const curCard = curBlk ? curBlk.closest(".study-card") : null;
+      if (curCard) {
+        nextBlk = curCard.querySelector(".card-body .study-block:not(.block-revealed)");
+      }
+      if (!nextBlk) {
+        nextBlk = allBlks.find((b) => !b.classList.contains("block-revealed")) || null;
+      }
+    }
+
+    if (!nextBlk) {
+      showToast("Đã mở hết toàn bộ các dòng ✓");
+      return;
+    }
+
+    clearLatestStepHighlight();
+    nextBlk.classList.add("block-revealed", "block-step-latest");
+    stepHistory.push(nextBlk);
+    setActiveBlock(nextBlk, true, true);
+    updateRecallCounters();
+  }
+
+  function stepHidePrev() {
+    while (stepHistory.length > 0) {
+      const last = stepHistory.pop();
+      if (last && last.isConnected && last.classList.contains("block-revealed")) {
+        last.classList.remove("block-revealed", "block-step-latest");
+        clearLatestStepHighlight();
+        const prev = stepHistory[stepHistory.length - 1];
+        if (prev && prev.isConnected) {
+          prev.classList.add("block-step-latest");
+          setActiveBlock(prev, true, true);
+        }
+        updateRecallCounters();
+        return;
+      }
+    }
+    showToast("Tất cả các dòng đều đang được che");
+  }
+
   paperSheetEl.addEventListener("click", (e) => {
     const statusBtn = e.target.closest(".status-btn");
     if (statusBtn) {
       const card = statusBtn.closest(".study-card");
+      if (!card) return;
       const cid = card.dataset.cardId;
       const cur = getCardStatus(activeBook.id, cid);
       const nxt = STATUS_NEXT[cur] || "todo";
@@ -496,15 +613,53 @@
       return;
     }
 
-    const card = e.target.closest(".study-card");
-    if (card && document.body.classList.contains("recall-mode") && !card.classList.contains("revealed")) {
-      if (e.target.closest(".card-body") || e.target.closest(".recall-hint")) {
-        card.classList.add("revealed");
-        return;
+    const revealAllBtn = e.target.closest(".card-reveal-all");
+    if (revealAllBtn) {
+      const card = revealAllBtn.closest(".study-card");
+      if (card) {
+        card.querySelectorAll(".card-body .study-block").forEach((b) => {
+          if (!b.classList.contains("block-revealed")) {
+            b.classList.add("block-revealed");
+            stepHistory.push(b);
+          }
+        });
+        updateRecallCounters();
       }
+      return;
     }
 
+    const hideAllBtn = e.target.closest(".card-hide-all");
+    if (hideAllBtn) {
+      const card = hideAllBtn.closest(".study-card");
+      if (card) {
+        card.querySelectorAll(".card-body .study-block").forEach((b) => {
+          b.classList.remove("block-revealed", "block-step-latest");
+        });
+        updateRecallCounters();
+      }
+      return;
+    }
+
+    const card = e.target.closest(".study-card");
     const blk = e.target.closest(".study-block");
+    const mode = prefs.recallMode || "off";
+
+    if (mode === "item" && blk && blk.closest(".card-body")) {
+      blk.classList.toggle("block-revealed");
+      setActiveBlock(blk, false, true);
+      updateRecallCounters();
+      return;
+    }
+
+    if (mode === "step" && card && e.target.closest(".card-body")) {
+      if (blk && blk.classList.contains("block-revealed")) {
+        setActiveBlock(blk, false, true);
+      } else {
+        stepRevealNext(card);
+      }
+      return;
+    }
+
     if (blk) {
       setActiveBlock(blk, false, true);
       return;
@@ -512,12 +667,8 @@
 
     const title = e.target.closest(".card-title");
     if (title && card) {
-      if (document.body.classList.contains("recall-mode")) {
-        card.classList.toggle("revealed");
-      } else {
-        const firstBlk = card.querySelector(".study-block");
-        if (firstBlk) setActiveBlock(firstBlk, false, true);
-      }
+      const firstBlk = card.querySelector(".study-block");
+      if (firstBlk) setActiveBlock(firstBlk, false, true);
     }
   });
 
@@ -594,10 +745,10 @@
           ? paperSheetEl.querySelector(`.study-block[data-block-id="${CSS.escape(m.blockId)}"]`)
           : document.getElementById(m.cardId);
         if (targetEl) {
-          const card = targetEl.closest(".study-card");
-          if (card) card.classList.add("revealed");
           if (targetEl.classList.contains("study-block")) {
+            targetEl.classList.add("block-revealed");
             setActiveBlock(targetEl, true, true);
+            updateRecallCounters();
           } else {
             targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
           }
@@ -611,13 +762,11 @@
   // ========================================================================
   btnToggleSidebar.addEventListener("click", () => updatePref({ sidebarCollapsed: !prefs.sidebarCollapsed }));
   btnFocusDim.addEventListener("click", () => updatePref({ focusDim: !prefs.focusDim }));
-  btnRecall.addEventListener("click", () => {
-    const next = !prefs.recallMode;
-    if (!next) {
-      paperSheetEl.querySelectorAll(".study-card.revealed").forEach((c) => c.classList.remove("revealed"));
-    }
-    updatePref({ recallMode: next });
-  });
+  btnRecallItem.addEventListener("click", () => setRecallMode("item"));
+  btnRecallStep.addEventListener("click", () => setRecallMode("step"));
+  btnStepNext.addEventListener("click", () => stepRevealNext());
+  btnStepPrev.addEventListener("click", () => stepHidePrev());
+  btnStepReset.addEventListener("click", () => resetAllRevealed());
 
   btnAppearance.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -697,9 +846,19 @@
     }
     if (inInput) return;
 
+    const mode = prefs.recallMode || "off";
     if (e.key === "/") {
       e.preventDefault();
       openSearch();
+    } else if (mode === "step" && (e.key === " " || e.key === "Enter" || e.key.toLowerCase() === "j" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      stepRevealNext();
+    } else if (mode === "step" && (e.key === "Backspace" || e.key.toLowerCase() === "k" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      stepHidePrev();
+    } else if (mode === "step" && e.key.toLowerCase() === "r") {
+      e.preventDefault();
+      resetAllRevealed();
     } else if (e.key.toLowerCase() === "j" || e.key === "ArrowDown") {
       e.preventDefault();
       stepCursor(1);
@@ -711,7 +870,10 @@
       updatePref({ focusDim: !prefs.focusDim });
     } else if (e.key.toLowerCase() === "h") {
       e.preventDefault();
-      updatePref({ recallMode: !prefs.recallMode });
+      setRecallMode("item");
+    } else if (e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      setRecallMode("step");
     } else if (e.key.toLowerCase() === "b") {
       e.preventDefault();
       updatePref({ sidebarCollapsed: !prefs.sidebarCollapsed });
@@ -719,11 +881,13 @@
       updatePref({ fontSize: Math.max(15, prefs.fontSize - 0.5) });
     } else if (e.key === "]") {
       updatePref({ fontSize: Math.min(24, prefs.fontSize + 0.5) });
-    } else if (e.key === " " && document.body.classList.contains("recall-mode")) {
+    } else if (e.key === " " && mode === "item") {
       e.preventDefault();
       const curBlk = readableBlocks[activeCursorIdx];
-      const card = curBlk ? curBlk.closest(".study-card") : paperSheetEl.querySelector(".study-card:not(.revealed)");
-      if (card) card.classList.toggle("revealed");
+      if (curBlk && curBlk.closest(".card-body")) {
+        curBlk.classList.toggle("block-revealed");
+        updateRecallCounters();
+      }
     }
   });
 

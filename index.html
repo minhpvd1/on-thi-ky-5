@@ -56,13 +56,25 @@
         <span class="btn-label">Tập trung</span>
       </button>
 
-      <button id="btn-recall" class="pill-btn toggle-btn" title="Che đáp án để tự nhẩm lại bài (H)" aria-pressed="false">
+      <button id="btn-recall-item" class="pill-btn toggle-btn" title="Che hết — bấm dòng nào hiện dòng đó (H)" aria-pressed="false">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
           <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
           <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
           <line x1="1" y1="1" x2="23" y2="23"></line>
         </svg>
-        <span class="btn-label">Che nhẩm</span>
+        <span class="btn-label">Che từng ý</span>
+      </button>
+
+      <button id="btn-recall-step" class="pill-btn toggle-btn" title="Che hết — nhấn Space hoặc bấm nút để hiện từng dòng 1 (L)" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="8" y1="6" x2="21" y2="6"></line>
+          <line x1="8" y1="12" x2="21" y2="12"></line>
+          <line x1="8" y1="18" x2="21" y2="18"></line>
+          <polyline points="3 6 4 7 6 5"></polyline>
+          <polyline points="3 12 4 13 6 11"></polyline>
+          <circle cx="4" cy="18" r="1"></circle>
+        </svg>
+        <span class="btn-label">Từng dòng</span>
       </button>
 
       <div class="popover-anchor">
@@ -185,18 +197,28 @@
     </main>
   </div>
 
+  <!-- Floating Step-by-Step Control Dock -->
+  <div id="step-dock" class="step-dock" hidden role="region" aria-label="Điều khiển hiện từng dòng">
+    <button id="btn-step-prev" class="step-dock-btn" title="Che lại 1 dòng vừa mở (Backspace / K)">◀ Che 1 dòng</button>
+    <button id="btn-step-next" class="step-dock-btn primary" title="Hiện đúng 1 dòng tiếp theo (Space / Enter / J)">▶ Hiện dòng tiếp (+1)</button>
+    <span id="step-counter" class="step-counter">0 / 0</span>
+    <button id="btn-step-reset" class="step-dock-btn" title="Che lại toàn bộ các dòng (R)">↺ Che hết</button>
+  </div>
+
   <!-- Subtle Bottom Keyboard Hint Bar -->
   <footer class="hint-bar" role="contentinfo">
     <div class="hint-items">
-      <span><kbd>Click</kbd> hoặc <kbd>J</kbd>/<kbd>K</kbd> chuyển dòng đang chép</span>
-      <span class="sep">·</span>
+      <span class="hint-mid"><kbd>Click</kbd> / <kbd>J</kbd><kbd>K</kbd> chép</span>
+      <span class="sep hint-mid">·</span>
       <span><kbd>F</kbd> Tập trung</span>
       <span class="sep">·</span>
-      <span><kbd>H</kbd> Che đáp án</span>
+      <span><kbd>H</kbd> Che từng ý</span>
       <span class="sep">·</span>
-      <span><kbd>Space</kbd> Hé lộ câu</span>
-      <span class="sep">·</span>
-      <span><kbd>Ctrl+K</kbd> Tìm nhanh</span>
+      <span><kbd>L</kbd> Từng dòng</span>
+      <span class="sep hint-extra">·</span>
+      <span class="hint-extra"><kbd>Space</kbd> Hé lộ</span>
+      <span class="sep hint-extra">·</span>
+      <span class="hint-extra"><kbd>Ctrl+K</kbd> Tìm</span>
     </div>
     <div id="cursor-indicator" class="cursor-indicator">Sẵn sàng chép bài</div>
   </footer>
