@@ -1112,6 +1112,60 @@
     requestAnimationFrame(() => renderMindMapStage(true));
   }
 
+  function closeMindMapModal() {
+    if (mmModalEl) mmModalEl.hidden = true;
+    mmState = null;
+  }
+
+  function mmRevealNextOne(targetParentId = null) {
+    if (!mmState) return false;
+    const { tree, revealedIds, revealStack } = mmState;
+    let candidate = null;
+
+    if (targetParentId) {
+      const parentNode = tree.flatNodes.find((n) => n.id === targetParentId);
+      if (parentNode) {
+        candidate = (parentNode.children || []).find((c) => !revealedIds.has(c.id)) || null;
+      }
+    }
+    if (!candidate) {
+      candidate = tree.flatNodes.find((n) => {
+        if (revealedIds.has(n.id)) return false;
+        const pId = tree.parentById.get(n.id);
+        return !pId || revealedIds.has(pId);
+      }) || null;
+    }
+
+    if (!candidate) {
+      showToast("Đã mở hết tất cả nhánh của đoạn này ✓");
+      return false;
+    }
+
+    revealedIds.add(candidate.id);
+    revealStack.push(candidate.id);
+    mmState.latestId = candidate.id;
+    renderMindMapStage(false);
+    return true;
+  }
+
+  function mmHideLastOne() {
+    if (!mmState || !mmState.revealStack.length) {
+      showToast("Đang ở nút gốc");
+      return false;
+    }
+    const { tree, revealedIds, revealStack } = mmState;
+    const lastId = revealStack.pop();
+    const removeSubtree = (node) => {
+      revealedIds.delete(node.id);
+      (node.children || []).forEach(removeSubtree);
+    };
+    const targetNode = tree.flatNodes.find((n) => n.id === lastId);
+    if (targetNode) removeSubtree(targetNode);
+    mmState.latestId = revealStack.length ? revealStack[revealStack.length - 1] : tree.root.id;
+    renderMindMapStage(false);
+    return true;
+  }
+
   function mmApplyStyleOnOpenModal(style) {
     if (!mmState) return;
     const { revealedIds, revealStack } = applyDisclosurePreset(mmState.tree, style);
