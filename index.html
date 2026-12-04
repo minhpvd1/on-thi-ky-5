@@ -78,8 +78,9 @@
       </button>
 
       <div id="mindmap-style-group" class="mm-style-group" hidden role="group" aria-label="Kiểu mở sơ đồ tư duy">
-        <button class="mm-mode-btn" data-mm-style="full" title="Bấm đoạn → hiện nguyên sơ đồ tư duy ngay">Hiện hết</button>
-        <button class="mm-mode-btn active" data-mm-style="step" title="Bấm đoạn → hiện mỗi tiêu đề, bấm dần ra từng nhánh">Từng nhánh</button>
+        <button class="mm-mode-btn active" data-mm-style="step" title="Mở từng nút một">Từng nhánh</button>
+        <button class="mm-mode-btn" data-mm-style="skeleton" title="Chỉ hiện khung xương các nhánh chính để tự nhẩm">Khung xương</button>
+        <button class="mm-mode-btn" data-mm-style="full" title="Hiện toàn bộ sơ đồ ngay">Hiện hết</button>
       </div>
 
       <div class="popover-anchor">
@@ -261,27 +262,38 @@
     <div class="mm-modal-dialog">
       <div class="mm-modal-header">
         <div class="mm-header-left">
-          <span class="mm-modal-title">🌿 Sơ đồ tư duy</span>
+          <span class="mm-modal-title">🌿 Sơ đồ</span>
           <span id="mm-progress-pill" class="mm-progress-pill">1 / 1 nút</span>
+          <div class="mm-style-group mm-scope-group" id="mm-scope-group" role="group" aria-label="Phạm vi sơ đồ">
+            <button type="button" class="mm-mode-btn active" data-mm-scope="block" title="Sơ đồ riêng đoạn vừa bấm">1 đoạn</button>
+            <button type="button" class="mm-mode-btn" data-mm-scope="card" title="Sơ đồ tổng hợp cả câu hỏi">Cả câu</button>
+          </div>
         </div>
 
         <div class="mm-header-center">
           <div class="mm-style-group mm-modal-style" id="mm-modal-style-group" role="group" aria-label="Kiểu mở sơ đồ">
-            <button type="button" class="mm-mode-btn" data-mm-style="full">Hiện hết</button>
             <button type="button" class="mm-mode-btn active" data-mm-style="step">Từng nhánh</button>
+            <button type="button" class="mm-mode-btn" data-mm-style="skeleton" title="Chỉ hiện khung xương nhánh chính">Khung xương</button>
+            <button type="button" class="mm-mode-btn" data-mm-style="full">Hiện hết</button>
           </div>
           <button type="button" id="mm-btn-prev" class="mm-hdr-btn" title="Thu lại 1 nút (← / Backspace)">◀ Thu 1</button>
-          <button type="button" id="mm-btn-next" class="mm-hdr-btn mm-hdr-primary" title="Mở thêm 1 nút tiếp theo (Space / →)">▶ Mở 1 nút (+1)</button>
-          <button type="button" id="mm-btn-reset" class="mm-hdr-btn" title="Thu gọn về mỗi nút gốc (R)">↺ Về gốc</button>
+          <button type="button" id="mm-btn-next" class="mm-hdr-btn mm-hdr-primary" title="Mở thêm 1 nút tiếp theo (Space / →)">▶ +1 nút</button>
+          <button type="button" id="mm-btn-reset" class="mm-hdr-btn" title="Thu gọn về mỗi nút gốc (R)">↺ Gốc</button>
         </div>
 
         <div class="mm-header-right">
+          <div class="mm-style-group" id="mm-layout-group" role="group" aria-label="Bố cục sơ đồ">
+            <button type="button" class="mm-mode-btn active" data-mm-layout="balanced" title="Sơ đồ 2 bên cân đối kiểu Mind-Elixir / XMind">✦ 2 bên</button>
+            <button type="button" class="mm-mode-btn" data-mm-layout="right" title="Sơ đồ cây ngang trái sang phải kiểu Markmap">➔ Ngang</button>
+          </div>
           <button type="button" id="mm-btn-prev-blk" class="mm-hdr-btn" title="Đoạn trước ([)">‹ Đoạn</button>
           <button type="button" id="mm-btn-next-blk" class="mm-hdr-btn" title="Đoạn sau (])">Đoạn ›</button>
-          <button type="button" id="mm-btn-orig" class="mm-hdr-btn" title="Xem hoặc ẩn đoạn văn bản gốc">Văn bản gốc</button>
+          <button type="button" id="mm-btn-orig" class="mm-hdr-btn" title="Xem hoặc ẩn văn bản gốc">Văn bản gốc</button>
+          <button type="button" id="mm-btn-fit" class="mm-hdr-btn" title="Căn vừa khung nhìn (0)">⊡</button>
           <button type="button" id="mm-btn-zoom-out" class="mm-hdr-btn" title="Thu nhỏ">−</button>
           <button type="button" id="mm-btn-zoom-in" class="mm-hdr-btn" title="Phóng to">+</button>
-          <button type="button" id="mm-btn-close" class="mm-hdr-btn" title="Đóng sơ đồ (Esc)">× Đóng</button>
+          <button type="button" id="mm-btn-export" class="mm-hdr-btn" title="Tải ảnh SVG sắc nét">⬇ SVG</button>
+          <button type="button" id="mm-btn-close" class="mm-hdr-btn" title="Đóng sơ đồ (Esc)">×</button>
         </div>
       </div>
 
@@ -295,11 +307,15 @@
       <div id="mm-orig-strip" class="mm-orig-strip" hidden></div>
 
       <div class="mm-modal-footer">
-        <span><kbd>Space</kbd> / <kbd>→</kbd> mở đúng 1 nút tiếp theo</span>
+        <span><kbd>Space</kbd>/<kbd>→</kbd> mở 1 nút</span>
         <span>·</span>
-        <span><kbd>←</kbd> thu 1 nút</span>
+        <span><kbd>←</kbd> thu 1</span>
         <span>·</span>
-        <span>Bấm nút có <kbd>+N</kbd> để mở riêng nhánh đó</span>
+        <span>Kéo nền để di chuyển · Cuộn để zoom</span>
+        <span>·</span>
+        <span><kbd>0</kbd> vừa khung</span>
+        <span>·</span>
+        <span>Double-click nút để đánh dấu thuộc</span>
         <span>·</span>
         <span><kbd>Esc</kbd> đóng</span>
       </div>

@@ -21,7 +21,8 @@
     focusDim: false,
     recallMode: "off", // "off" | "item" | "step"
     mindmapActive: false,
-    mindmapStyle: "step", // "full" | "step"
+    mindmapStyle: "step", // "step" | "skeleton" | "full"
+    mindmapLayout: "balanced", // "balanced" | "right"
     activeBookId: "qtnnl",
   };
 
@@ -35,7 +36,8 @@
   let prefs = loadJSON(STORAGE_PREFS, DEFAULT_PREFS);
   if (prefs.recallMode === true) prefs.recallMode = "item";
   else if (prefs.recallMode === false || !["off", "item", "step"].includes(prefs.recallMode)) prefs.recallMode = "off";
-  if (!["full", "step"].includes(prefs.mindmapStyle)) prefs.mindmapStyle = "step";
+  if (!["full", "step", "skeleton"].includes(prefs.mindmapStyle)) prefs.mindmapStyle = "step";
+  if (!["balanced", "right"].includes(prefs.mindmapLayout)) prefs.mindmapLayout = "balanced";
   if (window.innerWidth <= 980 && !localStorage.getItem(STORAGE_PREFS)) {
     prefs.sidebarCollapsed = true;
   }
@@ -76,7 +78,9 @@
   const btnMindmap = document.getElementById("btn-mindmap");
   const mindmapStyleGroup = document.getElementById("mindmap-style-group");
   const mmModalEl = document.getElementById("mindmap-modal");
+  const mmScopeGroup = document.getElementById("mm-scope-group");
   const mmModalStyleGroup = document.getElementById("mm-modal-style-group");
+  const mmLayoutGroup = document.getElementById("mm-layout-group");
   const mmProgressPill = document.getElementById("mm-progress-pill");
   const mmBtnPrev = document.getElementById("mm-btn-prev");
   const mmBtnNext = document.getElementById("mm-btn-next");
@@ -84,8 +88,10 @@
   const mmBtnPrevBlk = document.getElementById("mm-btn-prev-blk");
   const mmBtnNextBlk = document.getElementById("mm-btn-next-blk");
   const mmBtnOrig = document.getElementById("mm-btn-orig");
+  const mmBtnFit = document.getElementById("mm-btn-fit");
   const mmBtnZoomOut = document.getElementById("mm-btn-zoom-out");
   const mmBtnZoomIn = document.getElementById("mm-btn-zoom-in");
+  const mmBtnExport = document.getElementById("mm-btn-export");
   const mmBtnClose = document.getElementById("mm-btn-close");
   const mmStageViewport = document.getElementById("mm-stage-viewport");
   const mmStageInner = document.getElementById("mm-stage-inner");
@@ -201,6 +207,11 @@
     if (mmModalStyleGroup) {
       mmModalStyleGroup.querySelectorAll(".mm-mode-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.mmStyle === prefs.mindmapStyle);
+      });
+    }
+    if (mmLayoutGroup) {
+      mmLayoutGroup.querySelectorAll(".mm-mode-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.mmLayout === prefs.mindmapLayout);
       });
     }
     stepDockEl.hidden = mode !== "step";
@@ -639,6 +650,33 @@
       };
     }
 
+    // Pattern A2: Cause -> Effect ("Do/Vì/Bởi vì ..., nên/vì vậy ...")
+    const causeMatch = s.match(/^(?:Do|Vì|Bởi vì)\s+(.+?),\s*(?:nên|do đó|vì vậy|dẫn đến)?\s*(.+)$/i);
+    if (causeMatch && s.length > 65) {
+      return {
+        label: `Quan hệ Nhân — Quả (${idx + 1})`,
+        children: [
+          { label: `Nguyên nhân: ${condenseLabel(causeMatch[1])}`, children: [] },
+          { label: `Hệ quả: ${condenseLabel(causeMatch[2])}`, children: [] },
+        ],
+      };
+    }
+
+    // Pattern A3: Contrast/Pair ("một mặt ..., mặt khác ..." or "vừa ..., vừa ...")
+    const pairMatch = s.match(/^(.*?)\s+(?:một mặt\s+(.+?),?\s*mặt khác\s+(.+)|vừa\s+(.+?),?\s*vừa\s+(.+))$/i);
+    if (pairMatch) {
+      const lead = condenseLabel(pairMatch[1]) || `Song hành (${idx + 1})`;
+      const p1 = condenseLabel(pairMatch[2] || pairMatch[4]);
+      const p2 = condenseLabel(pairMatch[3] || pairMatch[5]);
+      return {
+        label: lead,
+        children: [
+          { label: p1, children: [] },
+          { label: p2, children: [] },
+        ],
+      };
+    }
+
     // Pattern B: Progression / Lifecycle Chain: "... từ A, B, C đến D"
     const flowMatch = s.match(/^(.+?)\s+từ\s+([^,]+(?:,\s*[^,]+)+)\s+đến\s+(.+)$/i);
     if (flowMatch) {
@@ -757,9 +795,65 @@
     return cnt;
   }
 
-  function renderMindMapStage() {
+  function parseCardToMindMapTree(cardEl) {
+    const titleEl = cardEl && cardEl.querySelector(".card-title");
+    const rootLabel = titleEl ? titleEl.textContent.trim() : "Sơ đồ cả câu";
+    const children = [];
+    if (cardEl) {
+      const blks = Array.from(cardEl.querySelectorAll(".card-body .study-block"));
+      let curSub = null;
+      blks.forEach((b) => {
+        const txt = (b.textContent || "").trim();
+        if (!txt) return;
+        if (b.classList.contains("blk-subheading")) {
+          curSub = { label: txt.replace(/:$/, ""), children: [] };
+          children.push(curSub);
+        } else {
+          const btype = b.classList.contains("blk-table") ? "table" : "text";
+          const subTree = parseBlockToMindMapTree(txt, b.innerHTML, btype);
+          const branchNode = {
+            label: subTree.root.label,
+            children: subTree.root.children,
+          };
+          if (curSub) curSub.children.push(branchNode);
+          else children.push(branchNode);
+        }
+      });
+    }
+    const rootNode = { label: rootLabel, sublabel: "", children };
+    const metaState = { seq: 0, flatNodes: [], parentMap: new Map() };
+    assignTreeMeta(rootNode, 0, 0, metaState);
+    const parentById = new Map();
+    metaState.parentMap.forEach((parent, child) => parentById.set(child.id, parent.id));
+    return {
+      root: rootNode,
+      flatNodes: metaState.flatNodes,
+      parentById,
+    };
+  }
+
+  function applyMindMapTransform() {
+    if (!mmState || !mmStageInner) return;
+    mmStageInner.style.transform = `translate(${mmState.tx}px, ${mmState.ty}px) scale(${mmState.zoom})`;
+  }
+
+  function mmFitToView() {
+    if (!mmState || !mmStageViewport) return;
+    const vpW = mmStageViewport.clientWidth || 900;
+    const vpH = mmStageViewport.clientHeight || 560;
+    const cw = mmState.canvasW || 600;
+    const ch = mmState.canvasH || 340;
+    const fitZoom = Math.max(0.45, Math.min(1.12, Math.min((vpW - 48) / cw, (vpH - 48) / ch)));
+    mmState.zoom = Number(fitZoom.toFixed(2));
+    mmState.tx = Math.round((vpW - cw * mmState.zoom) / 2);
+    mmState.ty = Math.round((vpH - ch * mmState.zoom) / 2);
+    applyMindMapTransform();
+  }
+
+  function renderMindMapStage(autoFit = false) {
     if (!mmState) return;
-    const { tree, revealedIds, latestId, zoom } = mmState;
+    const { tree, revealedIds, latestId, masteredIds } = mmState;
+    const layout = prefs.mindmapLayout || "balanced";
     const totalCount = tree.flatNodes.length;
     const shownCount = revealedIds.size;
 
@@ -771,12 +865,28 @@
     mmNodesLayer.innerHTML = "";
     mmSvgLinks.innerHTML = "";
     const domById = new Map();
+    const visibleKids = (node) => (node.children || []).filter((c) => revealedIds.has(c.id));
+
+    // Determine side ('right' or 'left') for each visible node
+    const sideById = new Map();
+    sideById.set(tree.root.id, "center");
+    const rootKids = visibleKids(tree.root);
+    const assignSide = (node, side) => {
+      sideById.set(node.id, side);
+      visibleKids(node).forEach((ch) => assignSide(ch, side));
+    };
+    rootKids.forEach((rk, i) => {
+      const side = layout === "balanced" && i % 2 === 1 ? "left" : "right";
+      assignSide(rk, side);
+    });
 
     for (const node of tree.flatNodes) {
       if (!revealedIds.has(node.id)) continue;
+      const side = sideById.get(node.id) || "right";
       const el = document.createElement("div");
-      el.className = `mm-node mm-depth-${Math.min(node.depth, 3)} mm-c-${node.colorIdx}`;
+      el.className = `mm-node mm-depth-${Math.min(node.depth, 3)} mm-c-${node.colorIdx} mm-side-${side}`;
       if (node.id === latestId) el.classList.add("mm-latest");
+      if (masteredIds && masteredIds.has(node.id)) el.classList.add("mm-node-mastered");
       el.dataset.nodeId = node.id;
 
       const hiddenKids = countHiddenDescendants(node, revealedIds);
@@ -790,23 +900,21 @@
       domById.set(node.id, el);
     }
 
-    // 2. Measure every visible node
+    // 2. Measure every visible node unscaled
     const metrics = new Map();
     domById.forEach((el, id) => {
-      metrics.set(id, { w: el.offsetWidth, h: el.offsetHeight });
+      metrics.set(id, { w: el.offsetWidth, h: el.offsetHeight, x: 0, y: 0, subH: el.offsetHeight });
     });
 
-    // 3. Tidy horizontal tree layout on visible subtree
-    const H_GAP = 64;
+    // 3. Tidy tree layout (supports both 'balanced' 2-sided and 'right' logical)
+    const H_GAP = 62;
     const V_GAP = 14;
-    const PAD_X = 48;
-    const PAD_Y = 44;
-
-    const visibleKids = (node) => (node.children || []).filter((c) => revealedIds.has(c.id));
+    const PAD_X = 56;
+    const PAD_Y = 48;
 
     function computeSubtreeHeight(node) {
       const kids = visibleKids(node);
-      const m = metrics.get(node.id) || { w: 120, h: 40 };
+      const m = metrics.get(node.id);
       if (!kids.length) {
         m.subH = m.h;
         return m.subH;
@@ -820,53 +928,89 @@
       return m.subH;
     }
 
-    const totalH = computeSubtreeHeight(tree.root);
-    let maxX = 0;
+    const rightRoots = rootKids.filter((k) => sideById.get(k.id) === "right");
+    const leftRoots = rootKids.filter((k) => sideById.get(k.id) === "left");
 
-    function assignCoords(node, x, topY) {
+    rootKids.forEach((k) => computeSubtreeHeight(k));
+    const sumGroupH = (arr) =>
+      arr.reduce((acc, n, i) => acc + metrics.get(n.id).subH + (i > 0 ? V_GAP : 0), 0);
+
+    const rightH = sumGroupH(rightRoots);
+    const leftH = sumGroupH(leftRoots);
+    const rootM = metrics.get(tree.root.id);
+    const totalH = Math.max(rootM.h, rightH, leftH);
+
+    // Place root temporarily at (0, (totalH - rootM.h)/2)
+    rootM.x = 0;
+    rootM.y = (totalH - rootM.h) / 2;
+
+    function layoutSubtree(node, anchorX, topY, dir) {
       const m = metrics.get(node.id);
       const kids = visibleKids(node);
+      const x = dir === 1 ? anchorX : anchorX - m.w;
       if (!kids.length) {
         m.x = x;
         m.y = topY + (m.subH - m.h) / 2;
-        maxX = Math.max(maxX, m.x + m.w);
         return;
       }
-      const childX = x + m.w + H_GAP;
+      const nextAnchorX = dir === 1 ? x + m.w + H_GAP : x - H_GAP;
       let curY = topY;
-      let totalKidsH = 0;
-      kids.forEach((k, i) => {
-        totalKidsH += metrics.get(k.id).subH + (i > 0 ? V_GAP : 0);
-      });
-      if (totalKidsH < m.subH) curY += (m.subH - totalKidsH) / 2;
+      const kidsH = sumGroupH(kids);
+      if (kidsH < m.subH) curY += (m.subH - kidsH) / 2;
 
       kids.forEach((k) => {
         const km = metrics.get(k.id);
-        assignCoords(k, childX, curY);
+        layoutSubtree(k, nextAnchorX, curY, dir);
         curY += km.subH + V_GAP;
       });
 
       const firstM = metrics.get(kids[0].id);
       const lastM = metrics.get(kids[kids.length - 1].id);
-      const centerKidsY = (firstM.y + firstM.h / 2 + lastM.y + lastM.h / 2) / 2;
       m.x = x;
-      m.y = centerKidsY - m.h / 2;
-      maxX = Math.max(maxX, m.x + m.w);
+      m.y = (firstM.y + firstM.h / 2 + lastM.y + lastM.h / 2) / 2 - m.h / 2;
     }
 
-    assignCoords(tree.root, PAD_X, PAD_Y);
+    // Layout Right group
+    let ry = (totalH - rightH) / 2;
+    rightRoots.forEach((rk) => {
+      layoutSubtree(rk, rootM.w + H_GAP, ry, 1);
+      ry += metrics.get(rk.id).subH + V_GAP;
+    });
 
-    const canvasW = Math.max(maxX + PAD_X, 600);
-    const canvasH = Math.max(totalH + PAD_Y * 2, 340);
+    // Layout Left group
+    let ly = (totalH - leftH) / 2;
+    leftRoots.forEach((lk) => {
+      layoutSubtree(lk, -H_GAP, ly, -1);
+      ly += metrics.get(lk.id).subH + V_GAP;
+    });
+
+    // Normalize coordinates so minX = PAD_X, minY = PAD_Y
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    metrics.forEach((m) => {
+      minX = Math.min(minX, m.x);
+      minY = Math.min(minY, m.y);
+      maxX = Math.max(maxX, m.x + m.w);
+      maxY = Math.max(maxY, m.y + m.h);
+    });
+    const shiftX = PAD_X - minX;
+    const shiftY = PAD_Y - minY;
+    metrics.forEach((m) => {
+      m.x += shiftX;
+      m.y += shiftY;
+    });
+
+    const canvasW = Math.max(maxX - minX + PAD_X * 2, 420);
+    const canvasH = Math.max(maxY - minY + PAD_Y * 2, 260);
+    mmState.canvasW = canvasW;
+    mmState.canvasH = canvasH;
 
     mmStageInner.style.width = `${canvasW}px`;
     mmStageInner.style.height = `${canvasH}px`;
-    mmStageInner.style.transform = `scale(${zoom})`;
     mmSvgLinks.setAttribute("width", String(canvasW));
     mmSvgLinks.setAttribute("height", String(canvasH));
     mmSvgLinks.setAttribute("viewBox", `0 0 ${canvasW} ${canvasH}`);
 
-    // 4. Position DOM nodes & draw curved cubic-Bezier SVG edges
+    // 4. Position DOM nodes & draw tapered cubic-Bezier SVG edges + anchor dots
     domById.forEach((el, id) => {
       const m = metrics.get(id);
       el.style.left = `${m.x}px`;
@@ -880,121 +1024,148 @@
       if (!pId || !revealedIds.has(pId)) continue;
       const pm = metrics.get(pId);
       const cm = metrics.get(node.id);
-      const x1 = pm.x + pm.w;
+      const isLeft = sideById.get(node.id) === "left";
+
+      const x1 = isLeft ? pm.x : pm.x + pm.w;
       const y1 = pm.y + pm.h / 2;
-      const x2 = cm.x;
+      const x2 = isLeft ? cm.x + cm.w : cm.x;
       const y2 = cm.y + cm.h / 2;
       const cpx = (x1 + x2) / 2;
 
       const path = document.createElementNS(svgNs, "path");
       path.setAttribute("d", `M ${x1} ${y1} C ${cpx} ${y1}, ${cpx} ${y2}, ${x2} ${y2}`);
-      path.setAttribute("class", `mm-link mm-link-c-${node.colorIdx}`);
-      path.setAttribute("stroke-width", node.depth === 1 ? "2.6" : "2");
+      path.setAttribute("class", `mm-link mm-link-c-${node.colorIdx}` + (node.id === latestId ? " mm-link-new" : ""));
+      path.setAttribute("stroke-width", node.depth === 1 ? "3.2" : node.depth === 2 ? "2.2" : "1.7");
       mmSvgLinks.appendChild(path);
+
+      const dot = document.createElementNS(svgNs, "circle");
+      dot.setAttribute("cx", String(x2));
+      dot.setAttribute("cy", String(y2));
+      dot.setAttribute("r", "3.2");
+      dot.setAttribute("class", `mm-link-dot mm-dot-c-${node.colorIdx}`);
+      mmSvgLinks.appendChild(dot);
     }
 
-    if (latestId && domById.has(latestId)) {
-      const latestEl = domById.get(latestId);
-      latestEl.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+    if (autoFit) {
+      mmFitToView();
+    } else {
+      applyMindMapTransform();
     }
   }
 
-  function openMindMapModal(blk) {
-    if (!blk) return;
-    const rawText = blk.textContent || "";
-    const btype = blk.classList.contains("blk-table") ? "table" : "text";
-    const tree = parseBlockToMindMapTree(rawText, blk.innerHTML, btype);
-
+  function applyDisclosurePreset(tree, style) {
     const revealedIds = new Set([tree.root.id]);
     const revealStack = [];
-    if (prefs.mindmapStyle === "full") {
-      tree.flatNodes.forEach((n) => revealedIds.add(n.id));
+    if (style === "full") {
+      tree.flatNodes.forEach((n) => {
+        if (n.id !== tree.root.id) {
+          revealedIds.add(n.id);
+          revealStack.push(n.id);
+        }
+      });
+    } else if (style === "skeleton") {
+      (tree.root.children || []).forEach((ch) => {
+        revealedIds.add(ch.id);
+        revealStack.push(ch.id);
+      });
     }
+    return { revealedIds, revealStack };
+  }
+
+  function openMindMapModal(blk, scope = "block") {
+    if (!blk) return;
+    const cardEl = blk.closest(".study-card");
+    const useCardScope = scope === "card" && cardEl;
+    const tree = useCardScope
+      ? parseCardToMindMapTree(cardEl)
+      : parseBlockToMindMapTree(blk.textContent || "", blk.innerHTML, blk.classList.contains("blk-table") ? "table" : "text");
+
+    const { revealedIds, revealStack } = applyDisclosurePreset(tree, prefs.mindmapStyle || "step");
 
     mmState = {
       blk,
+      scope: useCardScope ? "card" : "block",
       tree,
       revealedIds,
       revealStack,
+      masteredIds: new Set(),
       latestId: tree.root.id,
       zoom: 1,
+      tx: 0,
+      ty: 0,
+      canvasW: 600,
+      canvasH: 340,
     };
 
+    if (mmScopeGroup) {
+      mmScopeGroup.querySelectorAll(".mm-mode-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.mmScope === mmState.scope);
+      });
+    }
     if (mmOrigStrip) {
-      mmOrigStrip.innerHTML = blk.innerHTML;
+      mmOrigStrip.innerHTML = useCardScope && cardEl ? cardEl.querySelector(".card-body").innerHTML : blk.innerHTML;
       mmOrigStrip.hidden = true;
     }
     if (mmBtnOrig) mmBtnOrig.classList.remove("active");
     mmModalEl.hidden = false;
     setActiveBlock(blk, false, true);
-    requestAnimationFrame(() => renderMindMapStage());
-  }
-
-  function closeMindMapModal() {
-    if (mmModalEl) mmModalEl.hidden = true;
-    mmState = null;
-  }
-
-  function mmRevealNextOne(targetParentId = null) {
-    if (!mmState) return false;
-    const { tree, revealedIds, revealStack } = mmState;
-    let candidate = null;
-
-    if (targetParentId) {
-      const parentNode = tree.flatNodes.find((n) => n.id === targetParentId);
-      if (parentNode) {
-        candidate = (parentNode.children || []).find((c) => !revealedIds.has(c.id)) || null;
-      }
-    }
-    if (!candidate) {
-      candidate = tree.flatNodes.find((n) => {
-        if (revealedIds.has(n.id)) return false;
-        const pId = tree.parentById.get(n.id);
-        return !pId || revealedIds.has(pId);
-      }) || null;
-    }
-
-    if (!candidate) {
-      showToast("Đã mở hết tất cả nhánh của đoạn này ✓");
-      return false;
-    }
-
-    revealedIds.add(candidate.id);
-    revealStack.push(candidate.id);
-    mmState.latestId = candidate.id;
-    renderMindMapStage();
-    return true;
-  }
-
-  function mmHideLastOne() {
-    if (!mmState || !mmState.revealStack.length) {
-      showToast("Đang ở nút gốc");
-      return false;
-    }
-    const { tree, revealedIds, revealStack } = mmState;
-    const lastId = revealStack.pop();
-    const removeSubtree = (node) => {
-      revealedIds.delete(node.id);
-      (node.children || []).forEach(removeSubtree);
-    };
-    const targetNode = tree.flatNodes.find((n) => n.id === lastId);
-    if (targetNode) removeSubtree(targetNode);
-    mmState.latestId = revealStack.length ? revealStack[revealStack.length - 1] : tree.root.id;
-    renderMindMapStage();
-    return true;
+    requestAnimationFrame(() => renderMindMapStage(true));
   }
 
   function mmApplyStyleOnOpenModal(style) {
     if (!mmState) return;
-    const { tree, revealedIds, revealStack } = mmState;
-    revealedIds.clear();
-    revealedIds.add(tree.root.id);
-    revealStack.length = 0;
-    if (style === "full") {
-      tree.flatNodes.forEach((n) => revealedIds.add(n.id));
-    }
-    mmState.latestId = tree.root.id;
-    renderMindMapStage();
+    const { revealedIds, revealStack } = applyDisclosurePreset(mmState.tree, style);
+    mmState.revealedIds = revealedIds;
+    mmState.revealStack = revealStack;
+    mmState.latestId = mmState.tree.root.id;
+    renderMindMapStage(true);
+  }
+
+  function mmExportSVG() {
+    if (!mmState) return;
+    const w = mmState.canvasW || 800;
+    const h = mmState.canvasH || 500;
+    const cs = getComputedStyle(document.documentElement);
+    const bgPaper = cs.getPropertyValue("--bg-paper").trim() || "#F1E8D9";
+    const bgCard = cs.getPropertyValue("--bg-card").trim() || "#F6EFE2";
+    const inkPrimary = cs.getPropertyValue("--ink-primary").trim() || "#3D2E23";
+    const accent = cs.getPropertyValue("--accent").trim() || "#8F522E";
+    const accentInk = cs.getPropertyValue("--accent-ink").trim() || "#FAF4EB";
+    const doneCol = cs.getPropertyValue("--done").trim() || "#4A6B4E";
+    const copyCol = cs.getPropertyValue("--copying").trim() || "#B0722C";
+    const borderCol = cs.getPropertyValue("--border").trim() || "#D8C9B4";
+    const colors = [accent, doneCol, copyCol, "#8D5B6B"];
+
+    const paths = Array.from(mmSvgLinks.querySelectorAll("path")).map((p) => {
+      const cIdx = (p.getAttribute("class") || "").match(/mm-link-c-(\d)/);
+      const col = colors[cIdx ? Number(cIdx[1]) : 0];
+      const sw = p.getAttribute("stroke-width") || "2";
+      return `<path d="${p.getAttribute("d")}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" opacity="0.88"/>`;
+    });
+
+    const nodeEls = Array.from(mmNodesLayer.querySelectorAll(".mm-node")).map((el) => {
+      const x = parseFloat(el.style.left) || 0;
+      const y = parseFloat(el.style.top) || 0;
+      const nw = el.offsetWidth;
+      const nh = el.offsetHeight;
+      const isRoot = el.classList.contains("mm-depth-0");
+      const text = escHtml((el.querySelector(".mm-node-text") || {}).textContent || "");
+      const cMatch = el.className.match(/mm-c-(\d)/);
+      const stroke = isRoot ? accent : colors[cMatch ? Number(cMatch[1]) : 0];
+      const fill = isRoot ? accent : bgCard;
+      const txtFill = isRoot ? accentInk : inkPrimary;
+      return `<g transform="translate(${x},${y})"><rect width="${nw}" height="${nh}" rx="12" fill="${fill}" stroke="${stroke}" stroke-width="${isRoot ? 2 : 1.5}"/><text x="14" y="${nh / 2 + 5}" font-family="sans-serif" font-size="13" font-weight="${isRoot ? 700 : 500}" fill="${txtFill}">${text}</text></g>`;
+    });
+
+    const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="${bgPaper}"/><rect width="100%" height="100%" fill="none" stroke="${borderCol}"/>${paths.join("")}${nodeEls.join("")}</svg>`;
+    const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "so-do-tu-duy.svg";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("Đã tải xuống ảnh sơ đồ SVG sắc nét!");
   }
 
   function mmSwitchSiblingBlock(delta) {
@@ -1019,14 +1190,15 @@
   }
 
   function setMindMapStyle(style) {
-    if (!["full", "step"].includes(style)) return;
+    if (!["full", "step", "skeleton"].includes(style)) return;
     updatePref({ mindmapStyle: style });
     if (mmState) mmApplyStyleOnOpenModal(style);
-    showToast(
-      style === "full"
-        ? "Chế độ Sơ đồ: bấm đoạn → hiện hết toàn bộ cây"
-        : "Chế độ Sơ đồ: bấm đoạn → mở từng nhánh 1"
-    );
+    const msgs = {
+      step: "Từng nhánh: bấm đoạn → mở từng nút 1",
+      skeleton: "Khung xương: chỉ hiện các nhánh chính để tự nhẩm chi tiết",
+      full: "Hiện hết: bung toàn bộ sơ đồ ngay",
+    };
+    showToast(msgs[style]);
   }
 
   function syncDockLabels() {
@@ -1329,31 +1501,80 @@
       mmBtnOrig.classList.toggle("active", !mmOrigStrip.hidden);
     });
   }
+  if (mmScopeGroup) {
+    mmScopeGroup.addEventListener("click", (e) => {
+      const btn = e.target.closest(".mm-mode-btn");
+      if (btn && btn.dataset.mmScope && mmState) {
+        openMindMapModal(mmState.blk, btn.dataset.mmScope);
+      }
+    });
+  }
+  if (mmLayoutGroup) {
+    mmLayoutGroup.addEventListener("click", (e) => {
+      const btn = e.target.closest(".mm-mode-btn");
+      if (btn && btn.dataset.mmLayout) {
+        updatePref({ mindmapLayout: btn.dataset.mmLayout });
+        if (mmState) renderMindMapStage(true);
+      }
+    });
+  }
+  if (mmBtnFit) mmBtnFit.addEventListener("click", () => mmFitToView());
+  if (mmBtnExport) mmBtnExport.addEventListener("click", mmExportSVG);
   if (mmBtnZoomIn) {
     mmBtnZoomIn.addEventListener("click", () => {
       if (!mmState) return;
-      mmState.zoom = Math.min(1.4, Number((mmState.zoom + 0.1).toFixed(2)));
-      renderMindMapStage();
+      mmState.zoom = Math.min(1.5, Number((mmState.zoom + 0.1).toFixed(2)));
+      applyMindMapTransform();
     });
   }
   if (mmBtnZoomOut) {
     mmBtnZoomOut.addEventListener("click", () => {
       if (!mmState) return;
-      mmState.zoom = Math.max(0.65, Number((mmState.zoom - 0.1).toFixed(2)));
-      renderMindMapStage();
+      mmState.zoom = Math.max(0.45, Number((mmState.zoom - 0.1).toFixed(2)));
+      applyMindMapTransform();
     });
+  }
+  if (mmStageViewport) {
+    let panDrag = null;
+    mmStageViewport.addEventListener("pointerdown", (e) => {
+      if (!mmState || e.target.closest(".mm-node")) return;
+      panDrag = { x: e.clientX, y: e.clientY, tx: mmState.tx, ty: mmState.ty };
+      mmStageViewport.classList.add("panning");
+      mmStageViewport.setPointerCapture(e.pointerId);
+    });
+    mmStageViewport.addEventListener("pointermove", (e) => {
+      if (!panDrag || !mmState) return;
+      mmState.tx = panDrag.tx + (e.clientX - panDrag.x);
+      mmState.ty = panDrag.ty + (e.clientY - panDrag.y);
+      applyMindMapTransform();
+    });
+    const endPan = () => {
+      panDrag = null;
+      mmStageViewport.classList.remove("panning");
+    };
+    mmStageViewport.addEventListener("pointerup", endPan);
+    mmStageViewport.addEventListener("pointercancel", endPan);
+    mmStageViewport.addEventListener("wheel", (e) => {
+      if (!mmState) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.08 : -0.08;
+      mmState.zoom = Math.max(0.45, Math.min(1.5, Number((mmState.zoom + delta).toFixed(2))));
+      applyMindMapTransform();
+    }, { passive: false });
   }
   if (mmNodesLayer) {
     mmNodesLayer.addEventListener("click", (e) => {
       const nodeEl = e.target.closest(".mm-node");
       if (!nodeEl || !mmState) return;
+      mmRevealNextOne(nodeEl.dataset.nodeId);
+    });
+    mmNodesLayer.addEventListener("dblclick", (e) => {
+      const nodeEl = e.target.closest(".mm-node");
+      if (!nodeEl || !mmState) return;
       const nid = nodeEl.dataset.nodeId;
-      if (e.target.closest(".mm-node-badge")) {
-        mmRevealNextOne(nid);
-        return;
-      }
-      // Clicking a node reveals its next hidden child (or next node in tree)
-      mmRevealNextOne(nid);
+      if (mmState.masteredIds.has(nid)) mmState.masteredIds.delete(nid);
+      else mmState.masteredIds.add(nid);
+      nodeEl.classList.toggle("mm-node-mastered", mmState.masteredIds.has(nid));
     });
   }
   btnStepNext.addEventListener("click", () => stepRevealNext());
@@ -1456,6 +1677,9 @@
       } else if (e.key.toLowerCase() === "a") {
         e.preventDefault();
         mmApplyStyleOnOpenModal("full");
+      } else if (e.key === "0") {
+        e.preventDefault();
+        mmFitToView();
       } else if (e.key === "[") {
         e.preventDefault();
         mmSwitchSiblingBlock(-1);
