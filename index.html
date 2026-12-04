@@ -64,7 +64,7 @@
         <span class="btn-label">Từng dòng</span>
       </button>
 
-      <button id="btn-mindmap" class="pill-btn toggle-btn" title="Sơ đồ tư duy từ khóa — bấm bung từng nhánh hoặc bung cả câu (M)" aria-pressed="false">
+      <button id="btn-mindmap" class="pill-btn toggle-btn" title="Bật/Tắt chế độ Sơ đồ tư duy từng đoạn — bấm vào bất kỳ đoạn nào để vẽ sơ đồ (M)" aria-pressed="false">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="5" cy="12" r="2.2"></circle>
           <circle cx="18" cy="6" r="2.2"></circle>
@@ -76,6 +76,11 @@
         </svg>
         <span class="btn-label">Sơ đồ</span>
       </button>
+
+      <div id="mindmap-style-group" class="mm-style-group" hidden role="group" aria-label="Kiểu mở sơ đồ tư duy">
+        <button class="mm-mode-btn" data-mm-style="full" title="Bấm đoạn → hiện nguyên sơ đồ tư duy ngay">Hiện hết</button>
+        <button class="mm-mode-btn active" data-mm-style="step" title="Bấm đoạn → hiện mỗi tiêu đề, bấm dần ra từng nhánh">Từng nhánh</button>
+      </div>
 
       <div class="popover-anchor">
         <button id="btn-appearance" class="pill-btn" title="Màu nền dịu mắt, cỡ chữ &amp; độ ấm" aria-expanded="false" aria-controls="appearance-popover">
@@ -216,7 +221,7 @@
       <span class="sep">·</span>
       <span><kbd>L</kbd> Từng dòng</span>
       <span class="sep">·</span>
-      <span><kbd>M</kbd> Sơ đồ</span>
+      <span><kbd>M</kbd> Sơ đồ đoạn</span>
       <span class="sep hint-extra">·</span>
       <span class="hint-extra"><kbd>Space</kbd> Hé lộ</span>
       <span class="sep hint-extra">·</span>
