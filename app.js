@@ -32,7 +32,7 @@
 
   let prefs = loadJSON(STORAGE_PREFS, DEFAULT_PREFS);
   if (prefs.recallMode === true) prefs.recallMode = "item";
-  else if (prefs.recallMode === false || !["off", "item", "step"].includes(prefs.recallMode)) prefs.recallMode = "off";
+  else if (prefs.recallMode === false || !["off", "item", "step", "mindmap"].includes(prefs.recallMode)) prefs.recallMode = "off";
   if (window.innerWidth <= 980 && !localStorage.getItem(STORAGE_PREFS)) {
     prefs.sidebarCollapsed = true;
   }
@@ -47,6 +47,7 @@
   let readableBlocks = [];
   let activeCursorIdx = -1;
   let stepHistory = [];
+  let mindmapHistory = [];
   let toastTimer = null;
 
   // DOM References
@@ -69,6 +70,7 @@
   const btnFocusDim = document.getElementById("btn-focus-dim");
   const btnRecallItem = document.getElementById("btn-recall-item");
   const btnRecallStep = document.getElementById("btn-recall-step");
+  const btnMindmap = document.getElementById("btn-mindmap");
   const stepDockEl = document.getElementById("step-dock");
   const btnStepPrev = document.getElementById("btn-step-prev");
   const btnStepNext = document.getElementById("btn-step-next");
@@ -165,9 +167,12 @@
     const mode = prefs.recallMode || "off";
     document.body.classList.toggle("recall-item-mode", mode === "item");
     document.body.classList.toggle("recall-step-mode", mode === "step");
+    document.body.classList.toggle("mindmap-mode", mode === "mindmap");
     btnRecallItem.setAttribute("aria-pressed", String(mode === "item"));
     btnRecallStep.setAttribute("aria-pressed", String(mode === "step"));
-    stepDockEl.hidden = mode !== "step";
+    if (btnMindmap) btnMindmap.setAttribute("aria-pressed", String(mode === "mindmap"));
+    stepDockEl.hidden = mode !== "step" && mode !== "mindmap";
+    syncDockLabels(mode);
 
     document.querySelectorAll("#theme-grid .theme-chip").forEach((el) => {
       el.classList.toggle("active", el.dataset.themeVal === prefs.theme);
@@ -373,6 +378,7 @@
               </div>
             </div>
             <div class="card-body">${bodyItems}</div>
+            ${buildCardMindMapHtml(sec)}
           </section>
         `);
       }
@@ -382,6 +388,7 @@
     readableBlocks = Array.from(paperSheetEl.querySelectorAll(".study-block"));
     activeCursorIdx = -1;
     stepHistory = [];
+    mindmapHistory = [];
 
     // Restore last cursor or scroll position for this book
     const saved = cursors[activeBook.id];
@@ -399,6 +406,7 @@
 
     refreshProgressUI();
     updateRecallCounters();
+    updateMindMapBadges();
   }
 
   function switchBook(bookId) {
@@ -509,6 +517,301 @@
 
   // Delegated clicks inside Paper Sheet
   // ========================================================================
+  // Keyword Mind-Map Builder & Interactive Stepper
+  // ========================================================================
+  function cleanLeadPhrase(str) {
+    return (str || "")
+      .replace(/^(Thứ nhất là|Thứ hai là|Thứ ba là|Thứ tư là|Thứ năm là|Trước hết là|Tiếp theo là|Cuối cùng là|Về|Đối với)\s+/i, "")
+      .replace(/^[•–\-▪▸►]\s*/, "")
+      .trim();
+  }
+
+  function splitKeywordList(raw) {
+    const cleaned = (raw || "").replace(/\.$/, "").trim();
+    if (!cleaned) return [];
+    const parts = cleaned
+      .split(/\s*,\s*|\s+và\s+|\s+hay\s+|\s+hoặc\s+/i)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return parts.length >= 2 ? parts : [cleaned];
+  }
+
+  function parseSentenceToSubNode(sentence) {
+    const s = sentence.trim().replace(/\.$/, "");
+    if (!s) return null;
+    const listMatch = s.match(/^(.+?)\s+(?:bao gồm|gồm có|gồm|như)\s+(.+)$/i);
+    if (listMatch) {
+      const label = cleanLeadPhrase(listMatch[1]);
+      const chips = splitKeywordList(listMatch[2]);
+      return { label, chips };
+    }
+    const colonIdx = s.indexOf(":");
+    if (colonIdx > 2 && colonIdx < 48) {
+      const label = cleanLeadPhrase(s.slice(0, colonIdx));
+      const rest = s.slice(colonIdx + 1).trim();
+      const chips = rest.includes(",") || /\s+và\s+/i.test(rest) ? splitKeywordList(rest) : [rest];
+      return { label, chips };
+    }
+    return { label: cleanLeadPhrase(s), chips: [] };
+  }
+
+  function parseTextToMindMapBranch(rawText) {
+    const text = (rawText || "").replace(/^[•–\-▪▸►]\s*/, "").trim();
+    if (!text) return null;
+    let head = "";
+    let body = "";
+    const colonIdx = text.indexOf(":");
+    if (colonIdx > 1 && colonIdx < 85) {
+      head = text.slice(0, colonIdx).trim();
+      body = text.slice(colonIdx + 1).trim();
+    } else {
+      const words = text.split(/\s+/);
+      head = words.slice(0, Math.min(8, words.length)).join(" ") + (words.length > 8 ? "…" : "");
+      body = text;
+    }
+
+    const sentences = body
+      .split(/(?<=[\.;])\s+/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+
+    const subs = [];
+    sentences.forEach((sent) => {
+      const node = parseSentenceToSubNode(sent);
+      if (node && (node.label || node.chips.length > 0)) subs.push(node);
+    });
+    if (subs.length === 0 && body) subs.push({ label: body, chips: [] });
+    return { head, subs };
+  }
+
+  function parseTableToMindMapBranches(htmlStr) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = htmlStr || "";
+    const rows = Array.from(tmp.querySelectorAll("tr"));
+    if (rows.length <= 1) return [];
+    const headers = Array.from(rows[0].querySelectorAll("th,td")).map((c) => c.textContent.trim());
+    const out = [];
+    for (let i = 1; i < rows.length; i++) {
+      const cells = Array.from(rows[i].querySelectorAll("th,td")).map((c) => c.textContent.trim());
+      if (!cells[0]) continue;
+      const subs = [];
+      for (let c = 1; c < cells.length; c++) {
+        if (!cells[c]) continue;
+        subs.push({ label: headers[c] ? `${headers[c]}: ${cells[c]}` : cells[c], chips: [] });
+      }
+      out.push({ head: cells[0], subs });
+    }
+    return out;
+  }
+
+  function buildCardMindMapHtml(sec) {
+    const nodesHtml = [];
+    sec.items.forEach((b) => {
+      if (b.type === "subheading") {
+        nodesHtml.push(`<div class="mm-section mm-step-node mm-hidden">${escHtml(b.text)}</div>`);
+        return;
+      }
+      if (b.type === "table") {
+        const tblBranches = parseTableToMindMapBranches(b.html);
+        tblBranches.forEach((br) => {
+          const subsHtml = br.subs
+            .map((sub) => `<div class="mm-sub mm-step-node mm-hidden"><div class="mm-sub-label">${escHtml(sub.label)}</div></div>`)
+            .join("");
+          nodesHtml.push(`
+            <div class="mm-branch mm-step-node mm-hidden">
+              <div class="mm-branch-head">
+                <span class="mm-branch-title"><span class="mm-dot"></span><span>${escHtml(br.head)}</span></span>
+                <span class="mm-badge mm-branch-badge"></span>
+              </div>
+              <div class="mm-children">${subsHtml}</div>
+            </div>
+          `);
+        });
+        return;
+      }
+      const br = parseTextToMindMapBranch(b.text);
+      if (!br) return;
+      const subsHtml = br.subs
+        .map((sub) => {
+          const chipsHtml = sub.chips.length
+            ? `<div class="mm-chips">${sub.chips.map((ch) => `<span class="mm-chip">${escHtml(ch)}</span>`).join("")}</div>`
+            : "";
+          return `
+            <div class="mm-sub mm-step-node mm-hidden">
+              <div class="mm-sub-label">${escHtml(sub.label)}</div>
+              ${chipsHtml}
+            </div>
+          `;
+        })
+        .join("");
+
+      nodesHtml.push(`
+        <div class="mm-branch mm-step-node mm-hidden">
+          <div class="mm-branch-head">
+            <span class="mm-branch-title"><span class="mm-dot"></span><span>${escHtml(br.head)}</span></span>
+            <span class="mm-badge mm-branch-badge"></span>
+          </div>
+          <div class="mm-children">${subsHtml}</div>
+        </div>
+      `);
+    });
+
+    const shortTitle = (sec.title || "").split(".")[0] + " — Sơ đồ tư duy từ khóa";
+    return `
+      <div class="mindmap-wrap">
+        <div class="mm-root" title="Bấm để bung toàn bộ sơ đồ câu này hoặc thu gọn về tiêu đề">
+          <span class="mm-root-label"><span>🌿</span><span>${escHtml(shortTitle)}</span></span>
+          <span class="mm-badge mm-root-badge"></span>
+        </div>
+        <div class="mm-tree">${nodesHtml.join("")}</div>
+      </div>
+    `;
+  }
+
+  function syncDockLabels(mode) {
+    if (mode === "mindmap") {
+      btnStepPrev.textContent = "◀ Thu 1 nhánh";
+      btnStepNext.textContent = "▶ Bung nhánh tiếp (+1)";
+      btnStepReset.textContent = "↺ Về tiêu đề";
+    } else {
+      btnStepPrev.textContent = "◀ Che 1 dòng";
+      btnStepNext.textContent = "▶ Hiện dòng tiếp (+1)";
+      btnStepReset.textContent = "↺ Che hết";
+    }
+  }
+
+  function updateMindMapBadges() {
+    let totalNodes = 0;
+    let openedNodes = 0;
+    paperSheetEl.querySelectorAll(".study-card:not(.filtered-out)").forEach((card) => {
+      const wrap = card.querySelector(".mindmap-wrap");
+      if (!wrap) return;
+      const nodes = wrap.querySelectorAll(".mm-step-node");
+      const hidden = wrap.querySelectorAll(".mm-step-node.mm-hidden");
+      totalNodes += nodes.length;
+      openedNodes += nodes.length - hidden.length;
+      const rootBadge = wrap.querySelector(".mm-root-badge");
+      if (rootBadge) {
+        rootBadge.textContent = hidden.length === 0 ? "Thu gọn" : `+${hidden.length} nhánh`;
+      }
+      wrap.querySelectorAll(".mm-branch").forEach((br) => {
+        const brSubs = br.querySelectorAll(".mm-sub");
+        const brHid = br.querySelectorAll(".mm-sub.mm-hidden");
+        const bBadge = br.querySelector(".mm-branch-badge");
+        if (bBadge) {
+          bBadge.textContent = brSubs.length === 0 ? "" : brHid.length === 0 ? "Thu gọn" : `+${brHid.length}`;
+        }
+      });
+    });
+    if (prefs.recallMode === "mindmap") {
+      stepCounterEl.textContent = `${openedNodes} / ${totalNodes}`;
+    }
+  }
+
+  function clearLatestMindMapHighlight() {
+    paperSheetEl.querySelectorAll(".mm-latest").forEach((el) => el.classList.remove("mm-latest"));
+  }
+
+  function mindmapResetAll(silent = false) {
+    paperSheetEl.querySelectorAll(".mm-step-node").forEach((el) => el.classList.add("mm-hidden"));
+    clearLatestMindMapHighlight();
+    mindmapHistory = [];
+    updateMindMapBadges();
+    if (!silent) showToast("Đã thu gọn toàn bộ về tiêu đề gốc");
+  }
+
+  function toggleMindMapCard(card) {
+    const wrap = card.querySelector(".mindmap-wrap");
+    if (!wrap) return;
+    const hidden = wrap.querySelectorAll(".mm-step-node.mm-hidden");
+    clearLatestMindMapHighlight();
+    if (hidden.length > 0) {
+      hidden.forEach((el) => {
+        el.classList.remove("mm-hidden");
+        mindmapHistory.push(el);
+      });
+    } else {
+      wrap.querySelectorAll(".mm-step-node").forEach((el) => el.classList.add("mm-hidden"));
+    }
+    updateMindMapBadges();
+  }
+
+  function toggleMindMapBranch(branch) {
+    const hiddenSubs = branch.querySelectorAll(".mm-sub.mm-hidden");
+    clearLatestMindMapHighlight();
+    if (hiddenSubs.length > 0) {
+      const nextSub = hiddenSubs[0];
+      nextSub.classList.remove("mm-hidden");
+      nextSub.classList.add("mm-latest");
+      mindmapHistory.push(nextSub);
+    } else {
+      branch.querySelectorAll(".mm-sub").forEach((el) => el.classList.add("mm-hidden"));
+    }
+    updateMindMapBadges();
+  }
+
+  function mindmapStepNext(cardScope = null) {
+    let nextNode = null;
+    if (cardScope) {
+      nextNode = cardScope.querySelector(".mindmap-wrap .mm-step-node.mm-hidden");
+    } else {
+      const curBlk = readableBlocks[activeCursorIdx];
+      const curCard = curBlk ? curBlk.closest(".study-card") : null;
+      if (curCard) {
+        nextNode = curCard.querySelector(".mindmap-wrap .mm-step-node.mm-hidden");
+      }
+      if (!nextNode) {
+        const cards = Array.from(paperSheetEl.querySelectorAll(".study-card:not(.filtered-out)"));
+        for (const c of cards) {
+          const cand = c.querySelector(".mindmap-wrap .mm-step-node.mm-hidden");
+          if (cand) {
+            nextNode = cand;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!nextNode) {
+      showToast("Đã bung hết toàn bộ sơ đồ tư duy ✓");
+      return;
+    }
+
+    // Ensure parent branch is visible when revealing a sub-node
+    const parentBranch = nextNode.closest(".mm-branch");
+    if (parentBranch && parentBranch.classList.contains("mm-hidden")) {
+      parentBranch.classList.remove("mm-hidden");
+      mindmapHistory.push(parentBranch);
+    }
+
+    clearLatestMindMapHighlight();
+    nextNode.classList.remove("mm-hidden");
+    nextNode.classList.add("mm-latest");
+    mindmapHistory.push(nextNode);
+    nextNode.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    updateMindMapBadges();
+  }
+
+  function mindmapStepPrev() {
+    while (mindmapHistory.length > 0) {
+      const last = mindmapHistory.pop();
+      if (last && last.isConnected && !last.classList.contains("mm-hidden")) {
+        last.classList.add("mm-hidden");
+        last.classList.remove("mm-latest");
+        clearLatestMindMapHighlight();
+        const prev = mindmapHistory[mindmapHistory.length - 1];
+        if (prev && prev.isConnected && !prev.classList.contains("mm-hidden")) {
+          prev.classList.add("mm-latest");
+          prev.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        updateMindMapBadges();
+        return;
+      }
+    }
+    showToast("Tất cả sơ đồ đang thu gọn về tiêu đề");
+  }
+
+  // ========================================================================
   // Per-Item & Step-by-Step Recall Engine
   // ========================================================================
   function getAllCardBlocks() {
@@ -518,7 +821,9 @@
   function updateRecallCounters() {
     const allBlks = getAllCardBlocks();
     const openedAll = allBlks.filter((b) => b.classList.contains("block-revealed")).length;
-    stepCounterEl.textContent = `${openedAll} / ${allBlks.length}`;
+    if (prefs.recallMode !== "mindmap") {
+      stepCounterEl.textContent = `${openedAll} / ${allBlks.length}`;
+    }
 
     paperSheetEl.querySelectorAll(".study-card").forEach((card) => {
       const blks = card.querySelectorAll(".card-body .study-block");
@@ -543,14 +848,19 @@
   function setRecallMode(targetMode) {
     const nextMode = prefs.recallMode === targetMode ? "off" : targetMode;
     resetAllRevealed(true);
+    mindmapResetAll(true);
     updatePref({ recallMode: nextMode });
     if (nextMode === "item") {
       showToast("Che từng ý: bấm dòng nào hiện dòng đó (H)");
     } else if (nextMode === "step") {
       showToast("Từng dòng: nhấn Space hoặc bấm Hiện dòng tiếp (L)");
+    } else if (nextMode === "mindmap") {
+      showToast("Sơ đồ tư duy: bấm câu để bung hết hoặc nhấn Space bung từng nhánh (M)");
     } else {
       showToast("Đã tắt chế độ che nhẩm");
     }
+    updateRecallCounters();
+    updateMindMapBadges();
   }
 
   function stepRevealNext(cardScope = null) {
@@ -643,6 +953,20 @@
     const card = e.target.closest(".study-card");
     const blk = e.target.closest(".study-block");
     const mode = prefs.recallMode || "off";
+
+    if (mode === "mindmap" && card) {
+      if (e.target.closest(".mm-root") || e.target.closest(".card-title")) {
+        toggleMindMapCard(card);
+        return;
+      }
+      const brHead = e.target.closest(".mm-branch-head");
+      if (brHead) {
+        const br = brHead.closest(".mm-branch");
+        if (br) toggleMindMapBranch(br);
+        return;
+      }
+      return;
+    }
 
     if (mode === "item" && blk && blk.closest(".card-body")) {
       blk.classList.toggle("block-revealed");
@@ -764,9 +1088,10 @@
   btnFocusDim.addEventListener("click", () => updatePref({ focusDim: !prefs.focusDim }));
   btnRecallItem.addEventListener("click", () => setRecallMode("item"));
   btnRecallStep.addEventListener("click", () => setRecallMode("step"));
-  btnStepNext.addEventListener("click", () => stepRevealNext());
-  btnStepPrev.addEventListener("click", () => stepHidePrev());
-  btnStepReset.addEventListener("click", () => resetAllRevealed());
+  if (btnMindmap) btnMindmap.addEventListener("click", () => setRecallMode("mindmap"));
+  btnStepNext.addEventListener("click", () => (prefs.recallMode === "mindmap" ? mindmapStepNext() : stepRevealNext()));
+  btnStepPrev.addEventListener("click", () => (prefs.recallMode === "mindmap" ? mindmapStepPrev() : stepHidePrev()));
+  btnStepReset.addEventListener("click", () => (prefs.recallMode === "mindmap" ? mindmapResetAll() : resetAllRevealed()));
 
   btnAppearance.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -821,7 +1146,7 @@
     refreshProgressUI();
   });
 
-  btnSearch.addEventListener("click", openSearch);
+  if (typeof btnSearch !== "undefined" && btnSearch) btnSearch.addEventListener("click", openSearch);
   searchModalEl.addEventListener("click", (e) => {
     if (e.target === searchModalEl) closeSearch();
   });
@@ -850,6 +1175,15 @@
     if (e.key === "/") {
       e.preventDefault();
       openSearch();
+    } else if (mode === "mindmap" && (e.key === " " || e.key === "Enter" || e.key.toLowerCase() === "j" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      mindmapStepNext();
+    } else if (mode === "mindmap" && (e.key === "Backspace" || e.key.toLowerCase() === "k" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      mindmapStepPrev();
+    } else if (mode === "mindmap" && e.key.toLowerCase() === "r") {
+      e.preventDefault();
+      mindmapResetAll();
     } else if (mode === "step" && (e.key === " " || e.key === "Enter" || e.key.toLowerCase() === "j" || e.key === "ArrowDown")) {
       e.preventDefault();
       stepRevealNext();
@@ -874,6 +1208,9 @@
     } else if (e.key.toLowerCase() === "l") {
       e.preventDefault();
       setRecallMode("step");
+    } else if (e.key.toLowerCase() === "m") {
+      e.preventDefault();
+      setRecallMode("mindmap");
     } else if (e.key.toLowerCase() === "b") {
       e.preventDefault();
       updatePref({ sidebarCollapsed: !prefs.sidebarCollapsed });
@@ -894,7 +1231,7 @@
   // ========================================================================
   // Client-side Drag & Drop / Open Any .docx (Zero CDN Dependencies)
   // ========================================================================
-  btnOpenDocx.addEventListener("click", () => docxFileInput.click());
+  if (typeof btnOpenDocx !== "undefined" && btnOpenDocx) btnOpenDocx.addEventListener("click", () => docxFileInput.click());
   docxFileInput.addEventListener("change", async () => {
     if (docxFileInput.files && docxFileInput.files[0]) {
       await handleDocxFile(docxFileInput.files[0]);

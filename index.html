@@ -33,20 +33,7 @@
     </nav>
 
     <div class="topbar-right">
-      <button id="btn-open-docx" class="pill-btn subtle-btn" title="Mở hoặc kéo thả bất kỳ file .docx nào khác">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 5v14M5 12h14"></path>
-        </svg>
-        <span>Mở .docx</span>
-      </button>
       <input type="file" id="docx-file-input" accept=".docx" hidden />
-
-      <button id="btn-search" class="icon-btn" title="Tìm kiếm nhanh (Ctrl+K hoặc /)" aria-label="Tìm kiếm">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="7"></circle>
-          <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
-        </svg>
-      </button>
 
       <button id="btn-focus-dim" class="pill-btn toggle-btn" title="Tập trung dòng đang chép — làm mờ các đoạn khác (F)" aria-pressed="false">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -75,6 +62,19 @@
           <circle cx="4" cy="18" r="1"></circle>
         </svg>
         <span class="btn-label">Từng dòng</span>
+      </button>
+
+      <button id="btn-mindmap" class="pill-btn toggle-btn" title="Sơ đồ tư duy từ khóa — bấm bung từng nhánh hoặc bung cả câu (M)" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="5" cy="12" r="2.2"></circle>
+          <circle cx="18" cy="6" r="2.2"></circle>
+          <circle cx="18" cy="12" r="2.2"></circle>
+          <circle cx="18" cy="18" r="2.2"></circle>
+          <path d="M7.2 12h4.3c1.8 0 1.8-6 4.3-6"></path>
+          <path d="M7.2 12h8.6"></path>
+          <path d="M7.2 12h4.3c1.8 0 1.8 6 4.3 6"></path>
+        </svg>
+        <span class="btn-label">Sơ đồ</span>
       </button>
 
       <div class="popover-anchor">
@@ -215,6 +215,8 @@
       <span><kbd>H</kbd> Che từng ý</span>
       <span class="sep">·</span>
       <span><kbd>L</kbd> Từng dòng</span>
+      <span class="sep">·</span>
+      <span><kbd>M</kbd> Sơ đồ</span>
       <span class="sep hint-extra">·</span>
       <span class="hint-extra"><kbd>Space</kbd> Hé lộ</span>
       <span class="sep hint-extra">·</span>

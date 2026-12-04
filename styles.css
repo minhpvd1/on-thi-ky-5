@@ -1078,8 +1078,210 @@ body.recall-step-mode .card-recall-bar {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-body.recall-step-mode .paper-sheet {
+body.recall-step-mode .paper-sheet,
+body.mindmap-mode .paper-sheet {
   padding-bottom: 116px;
+}
+
+/* Keyword Mind-Map Mode */
+.mindmap-wrap {
+  display: none;
+  margin-top: 6px;
+}
+body.mindmap-mode .card-body,
+body.mindmap-mode .card-recall-bar {
+  display: none !important;
+}
+body.mindmap-mode .mindmap-wrap {
+  display: block;
+}
+
+.mm-root {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-heading);
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.mm-root:hover {
+  border-color: var(--accent);
+  background: var(--bg-cursor-strong);
+}
+.mm-root-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mm-badge {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.mm-tree {
+  margin-top: 8px;
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mm-section {
+  position: relative;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+.mm-section::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 50%;
+  width: 14px;
+  height: 2px;
+  background: var(--border);
+}
+
+.mm-branch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mm-branch::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 16px;
+  width: 14px;
+  height: 2px;
+  background: var(--border);
+}
+
+.mm-branch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-heading);
+  transition: border-color 150ms ease, background 150ms ease;
+}
+.mm-branch-head:hover {
+  border-color: var(--accent);
+  background: var(--bg-subtle);
+}
+.mm-branch-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.mm-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.mm-children {
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 2px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mm-sub {
+  position: relative;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-primary);
+  animation: mmPop 180ms ease;
+}
+.mm-sub::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 15px;
+  width: 14px;
+  height: 2px;
+  background: var(--border);
+}
+.mm-sub-label {
+  font-weight: 600;
+  color: var(--ink-heading);
+  margin-bottom: 4px;
+}
+.mm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 3px;
+}
+.mm-chip {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.mm-hidden {
+  display: none !important;
+}
+.mm-latest {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px var(--bg-cursor-strong);
+}
+
+@keyframes mmPop {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* Search Highlight */
