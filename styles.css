@@ -1345,6 +1345,11 @@ body.block-mindmap-mode .study-block:hover::after {
   fill: none;
   stroke-linecap: round;
   opacity: 0.88;
+  transition: opacity 180ms ease;
+}
+.mm-link-hidden {
+  opacity: 0 !important;
+  pointer-events: none;
 }
 .mm-link-new {
   stroke-dasharray: 420;
@@ -1383,9 +1388,16 @@ body.block-mindmap-mode .study-block:hover::after {
   line-height: 1.42;
   cursor: pointer;
   box-shadow: 0 3px 10px rgba(68, 45, 26, 0.06);
-  transition: left 200ms ease, top 200ms ease, transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
-  animation: mmNodePop 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease, border-color 140ms ease;
   user-select: none;
+}
+.mm-node-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: scale(0.94);
+}
+.mm-node-badge[hidden] {
+  display: none;
 }
 .mm-node:hover {
   transform: translateY(-1px);

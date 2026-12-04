@@ -854,10 +854,9 @@
     applyMindMapTransform();
   }
 
-  function renderMindMapStage(autoFit = false) {
+  function syncMindMapVisibility(newlyAddedId = null) {
     if (!mmState) return;
     const { tree, revealedIds, latestId, masteredIds } = mmState;
-    const layout = prefs.mindmapLayout || "balanced";
     const totalCount = tree.flatNodes.length;
     const shownCount = revealedIds.size;
 
@@ -865,19 +864,51 @@
     if (mmBtnNext) mmBtnNext.disabled = shownCount >= totalCount;
     if (mmBtnPrev) mmBtnPrev.disabled = mmState.revealStack.length === 0;
 
-    // 1. Render visible nodes into DOM to measure natural sizes
+    mmNodesLayer.querySelectorAll(".mm-node").forEach((el) => {
+      const nid = el.dataset.nodeId;
+      const isShown = revealedIds.has(nid);
+      el.classList.toggle("mm-node-hidden", !isShown);
+      el.classList.toggle("mm-latest", nid === latestId);
+      el.classList.toggle("mm-node-mastered", !!(masteredIds && masteredIds.has(nid)));
+      const nodeObj = tree.flatNodes.find((n) => n.id === nid);
+      if (nodeObj) {
+        const hiddenKids = countHiddenDescendants(nodeObj, revealedIds);
+        const badge = el.querySelector(".mm-node-badge");
+        if (badge) {
+          badge.textContent = hiddenKids > 0 ? `+${hiddenKids}` : "";
+          badge.hidden = hiddenKids === 0;
+        }
+      }
+    });
+
+    mmSvgLinks.querySelectorAll(".mm-link, .mm-link-dot").forEach((el) => {
+      const tid = el.getAttribute("data-target-id");
+      const isShown = revealedIds.has(tid);
+      el.classList.toggle("mm-link-hidden", !isShown);
+      if (el.classList.contains("mm-link")) {
+        el.classList.toggle("mm-link-new", isShown && tid === newlyAddedId);
+      }
+    });
+  }
+
+  function renderMindMapStage(autoFit = false) {
+    if (!mmState) return;
+    const { tree, revealedIds, latestId, masteredIds } = mmState;
+    const layout = prefs.mindmapLayout || "balanced";
+
+    // 1. Build ALL nodes of the tree ONCE at permanent coordinates (zero jitter on step)
     mmNodesLayer.innerHTML = "";
     mmSvgLinks.innerHTML = "";
     const domById = new Map();
-    const visibleKids = (node) => (node.children || []).filter((c) => revealedIds.has(c.id));
+    const allKids = (node) => node.children || [];
 
-    // Determine side ('right' or 'left') for each visible node
+    // Determine side ('right' or 'left') for every node
     const sideById = new Map();
     sideById.set(tree.root.id, "center");
-    const rootKids = visibleKids(tree.root);
+    const rootKids = allKids(tree.root);
     const assignSide = (node, side) => {
       sideById.set(node.id, side);
-      visibleKids(node).forEach((ch) => assignSide(ch, side));
+      allKids(node).forEach((ch) => assignSide(ch, side));
     };
     rootKids.forEach((rk, i) => {
       const side = layout === "balanced" && i % 2 === 1 ? "left" : "right";
@@ -885,39 +916,36 @@
     });
 
     for (const node of tree.flatNodes) {
-      if (!revealedIds.has(node.id)) continue;
       const side = sideById.get(node.id) || "right";
       const el = document.createElement("div");
       el.className = `mm-node mm-depth-${Math.min(node.depth, 3)} mm-c-${node.colorIdx} mm-side-${side}`;
+      if (!revealedIds.has(node.id)) el.classList.add("mm-node-hidden");
       if (node.id === latestId) el.classList.add("mm-latest");
       if (masteredIds && masteredIds.has(node.id)) el.classList.add("mm-node-mastered");
       el.dataset.nodeId = node.id;
 
-      const hiddenKids = countHiddenDescendants(node, revealedIds);
-      const badgeHtml =
-        hiddenKids > 0
-          ? `<span class="mm-node-badge" title="Còn ${hiddenKids} nhánh ẩn — bấm để mở thêm 1">+${hiddenKids}</span>`
-          : "";
+      const hasAnyKids = (node.children || []).length > 0;
+      const badgeHtml = hasAnyKids ? `<span class="mm-node-badge"></span>` : "";
       const subHtml = node.sublabel ? `<div class="mm-node-sub">${escHtml(node.sublabel)}</div>` : "";
       el.innerHTML = `<div class="mm-node-main"><span class="mm-node-text">${escHtml(node.label)}</span>${badgeHtml}</div>${subHtml}`;
       mmNodesLayer.appendChild(el);
       domById.set(node.id, el);
     }
 
-    // 2. Measure every visible node unscaled
+    // 2. Measure every node unscaled
     const metrics = new Map();
     domById.forEach((el, id) => {
       metrics.set(id, { w: el.offsetWidth, h: el.offsetHeight, x: 0, y: 0, subH: el.offsetHeight });
     });
 
-    // 3. Tidy tree layout (supports both 'balanced' 2-sided and 'right' logical)
+    // 3. Tidy tree layout on FULL tree (permanent coordinates)
     const H_GAP = 62;
     const V_GAP = 14;
     const PAD_X = 56;
     const PAD_Y = 48;
 
     function computeSubtreeHeight(node) {
-      const kids = visibleKids(node);
+      const kids = allKids(node);
       const m = metrics.get(node.id);
       if (!kids.length) {
         m.subH = m.h;
@@ -950,7 +978,7 @@
 
     function layoutSubtree(node, anchorX, topY, dir) {
       const m = metrics.get(node.id);
-      const kids = visibleKids(node);
+      const kids = allKids(node);
       const x = dir === 1 ? anchorX : anchorX - m.w;
       if (!kids.length) {
         m.x = x;
@@ -1023,9 +1051,9 @@
 
     const svgNs = "http://www.w3.org/2000/svg";
     for (const node of tree.flatNodes) {
-      if (!revealedIds.has(node.id) || node.depth === 0) continue;
+      if (node.depth === 0) continue;
       const pId = tree.parentById.get(node.id);
-      if (!pId || !revealedIds.has(pId)) continue;
+      if (!pId) continue;
       const pm = metrics.get(pId);
       const cm = metrics.get(node.id);
       const isLeft = sideById.get(node.id) === "left";
@@ -1038,7 +1066,8 @@
 
       const path = document.createElementNS(svgNs, "path");
       path.setAttribute("d", `M ${x1} ${y1} C ${cpx} ${y1}, ${cpx} ${y2}, ${x2} ${y2}`);
-      path.setAttribute("class", `mm-link mm-link-c-${node.colorIdx}` + (node.id === latestId ? " mm-link-new" : ""));
+      path.setAttribute("data-target-id", node.id);
+      path.setAttribute("class", `mm-link mm-link-c-${node.colorIdx}`);
       path.setAttribute("stroke-width", node.depth === 1 ? "3.2" : node.depth === 2 ? "2.2" : "1.7");
       mmSvgLinks.appendChild(path);
 
@@ -1046,10 +1075,12 @@
       dot.setAttribute("cx", String(x2));
       dot.setAttribute("cy", String(y2));
       dot.setAttribute("r", "3.2");
+      dot.setAttribute("data-target-id", node.id);
       dot.setAttribute("class", `mm-link-dot mm-dot-c-${node.colorIdx}`);
       mmSvgLinks.appendChild(dot);
     }
 
+    syncMindMapVisibility(null);
     if (autoFit) {
       mmFitToView();
     } else {
@@ -1149,7 +1180,7 @@
     revealedIds.add(candidate.id);
     revealStack.push(candidate.id);
     mmState.latestId = candidate.id;
-    renderMindMapStage(true);
+    syncMindMapVisibility(candidate.id);
     return true;
   }
 
@@ -1167,7 +1198,7 @@
     const targetNode = tree.flatNodes.find((n) => n.id === lastId);
     if (targetNode) removeSubtree(targetNode);
     mmState.latestId = revealStack.length ? revealStack[revealStack.length - 1] : tree.root.id;
-    renderMindMapStage(true);
+    syncMindMapVisibility(null);
     return true;
   }
 
@@ -1177,7 +1208,7 @@
     mmState.revealedIds = revealedIds;
     mmState.revealStack = revealStack;
     mmState.latestId = mmState.tree.root.id;
-    renderMindMapStage(true);
+    syncMindMapVisibility(null);
   }
 
   function mmExportSVG() {
@@ -1195,14 +1226,14 @@
     const borderCol = cs.getPropertyValue("--border").trim() || "#D8C9B4";
     const colors = [accent, doneCol, copyCol, "#8D5B6B"];
 
-    const paths = Array.from(mmSvgLinks.querySelectorAll("path")).map((p) => {
+    const paths = Array.from(mmSvgLinks.querySelectorAll("path:not(.mm-link-hidden)")).map((p) => {
       const cIdx = (p.getAttribute("class") || "").match(/mm-link-c-(\d)/);
       const col = colors[cIdx ? Number(cIdx[1]) : 0];
       const sw = p.getAttribute("stroke-width") || "2";
       return `<path d="${p.getAttribute("d")}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" opacity="0.88"/>`;
     });
 
-    const nodeEls = Array.from(mmNodesLayer.querySelectorAll(".mm-node")).map((el) => {
+    const nodeEls = Array.from(mmNodesLayer.querySelectorAll(".mm-node:not(.mm-node-hidden)")).map((el) => {
       const x = parseFloat(el.style.left) || 0;
       const y = parseFloat(el.style.top) || 0;
       const nw = el.offsetWidth;
@@ -1577,7 +1608,7 @@
   if (mmStageViewport) {
     let panDrag = null;
     mmStageViewport.addEventListener("pointerdown", (e) => {
-      if (!mmState || e.target.closest(".mm-node")) return;
+      if (!mmState || e.target.closest(".mm-node, .mm-floating-bar, .mm-canvas-tools, button")) return;
       panDrag = { x: e.clientX, y: e.clientY, tx: mmState.tx, ty: mmState.ty };
       mmStageViewport.classList.add("panning");
       mmStageViewport.setPointerCapture(e.pointerId);
