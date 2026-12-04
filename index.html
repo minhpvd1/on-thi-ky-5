@@ -256,6 +256,56 @@
     </div>
   </div>
 
+  <!-- Real Interactive Mind-Map Stage Modal -->
+  <div id="mindmap-modal" class="modal-backdrop mm-modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Sơ đồ tư duy đoạn">
+    <div class="mm-modal-dialog">
+      <div class="mm-modal-header">
+        <div class="mm-header-left">
+          <span class="mm-modal-title">🌿 Sơ đồ tư duy</span>
+          <span id="mm-progress-pill" class="mm-progress-pill">1 / 1 nút</span>
+        </div>
+
+        <div class="mm-header-center">
+          <div class="mm-style-group mm-modal-style" id="mm-modal-style-group" role="group" aria-label="Kiểu mở sơ đồ">
+            <button type="button" class="mm-mode-btn" data-mm-style="full">Hiện hết</button>
+            <button type="button" class="mm-mode-btn active" data-mm-style="step">Từng nhánh</button>
+          </div>
+          <button type="button" id="mm-btn-prev" class="mm-hdr-btn" title="Thu lại 1 nút (← / Backspace)">◀ Thu 1</button>
+          <button type="button" id="mm-btn-next" class="mm-hdr-btn mm-hdr-primary" title="Mở thêm 1 nút tiếp theo (Space / →)">▶ Mở 1 nút (+1)</button>
+          <button type="button" id="mm-btn-reset" class="mm-hdr-btn" title="Thu gọn về mỗi nút gốc (R)">↺ Về gốc</button>
+        </div>
+
+        <div class="mm-header-right">
+          <button type="button" id="mm-btn-prev-blk" class="mm-hdr-btn" title="Đoạn trước ([)">‹ Đoạn</button>
+          <button type="button" id="mm-btn-next-blk" class="mm-hdr-btn" title="Đoạn sau (])">Đoạn ›</button>
+          <button type="button" id="mm-btn-orig" class="mm-hdr-btn" title="Xem hoặc ẩn đoạn văn bản gốc">Văn bản gốc</button>
+          <button type="button" id="mm-btn-zoom-out" class="mm-hdr-btn" title="Thu nhỏ">−</button>
+          <button type="button" id="mm-btn-zoom-in" class="mm-hdr-btn" title="Phóng to">+</button>
+          <button type="button" id="mm-btn-close" class="mm-hdr-btn" title="Đóng sơ đồ (Esc)">× Đóng</button>
+        </div>
+      </div>
+
+      <div id="mm-stage-viewport" class="mm-stage-viewport">
+        <div id="mm-stage-inner" class="mm-stage-inner">
+          <svg id="mm-svg-links" class="mm-svg-links" aria-hidden="true"></svg>
+          <div id="mm-nodes-layer" class="mm-nodes-layer"></div>
+        </div>
+      </div>
+
+      <div id="mm-orig-strip" class="mm-orig-strip" hidden></div>
+
+      <div class="mm-modal-footer">
+        <span><kbd>Space</kbd> / <kbd>→</kbd> mở đúng 1 nút tiếp theo</span>
+        <span>·</span>
+        <span><kbd>←</kbd> thu 1 nút</span>
+        <span>·</span>
+        <span>Bấm nút có <kbd>+N</kbd> để mở riêng nhánh đó</span>
+        <span>·</span>
+        <span><kbd>Esc</kbd> đóng</span>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
 

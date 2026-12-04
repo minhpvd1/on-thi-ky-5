@@ -50,7 +50,7 @@
   let readableBlocks = [];
   let activeCursorIdx = -1;
   let stepHistory = [];
-  let activeBlockMindMap = null;
+  let mmState = null; // { blk, tree, flatNodes, parentMap, revealedIds, revealStack, latestId, zoom }
   let toastTimer = null;
 
   // DOM References
@@ -75,6 +75,23 @@
   const btnRecallStep = document.getElementById("btn-recall-step");
   const btnMindmap = document.getElementById("btn-mindmap");
   const mindmapStyleGroup = document.getElementById("mindmap-style-group");
+  const mmModalEl = document.getElementById("mindmap-modal");
+  const mmModalStyleGroup = document.getElementById("mm-modal-style-group");
+  const mmProgressPill = document.getElementById("mm-progress-pill");
+  const mmBtnPrev = document.getElementById("mm-btn-prev");
+  const mmBtnNext = document.getElementById("mm-btn-next");
+  const mmBtnReset = document.getElementById("mm-btn-reset");
+  const mmBtnPrevBlk = document.getElementById("mm-btn-prev-blk");
+  const mmBtnNextBlk = document.getElementById("mm-btn-next-blk");
+  const mmBtnOrig = document.getElementById("mm-btn-orig");
+  const mmBtnZoomOut = document.getElementById("mm-btn-zoom-out");
+  const mmBtnZoomIn = document.getElementById("mm-btn-zoom-in");
+  const mmBtnClose = document.getElementById("mm-btn-close");
+  const mmStageViewport = document.getElementById("mm-stage-viewport");
+  const mmStageInner = document.getElementById("mm-stage-inner");
+  const mmSvgLinks = document.getElementById("mm-svg-links");
+  const mmNodesLayer = document.getElementById("mm-nodes-layer");
+  const mmOrigStrip = document.getElementById("mm-orig-strip");
   const stepDockEl = document.getElementById("step-dock");
   const btnStepPrev = document.getElementById("btn-step-prev");
   const btnStepNext = document.getElementById("btn-step-next");
@@ -178,6 +195,11 @@
     if (mindmapStyleGroup) {
       mindmapStyleGroup.hidden = !prefs.mindmapActive;
       mindmapStyleGroup.querySelectorAll(".mm-mode-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.mmStyle === prefs.mindmapStyle);
+      });
+    }
+    if (mmModalStyleGroup) {
+      mmModalStyleGroup.querySelectorAll(".mm-mode-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.mmStyle === prefs.mindmapStyle);
       });
     }
@@ -397,7 +419,7 @@
     readableBlocks = Array.from(paperSheetEl.querySelectorAll(".study-block"));
     activeCursorIdx = -1;
     stepHistory = [];
-    activeBlockMindMap = null;
+    closeMindMapModal();
 
     // Restore last cursor or scroll position for this book
     const saved = cursors[activeBook.id];
@@ -525,7 +547,7 @@
 
   // Delegated clicks inside Paper Sheet
   // ========================================================================
-  // Per-Paragraph Semantic Mind-Map Builder & Interactive Stepper
+  // True Horizontal SVG Bezier Mind-Map Engine (1 Node at a Time)
   // ========================================================================
   function capitalizeFirst(str) {
     const s = (str || "").trim();
@@ -533,12 +555,16 @@
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
-  function cleanLeadPhrase(str) {
-    return (str || "")
-      .replace(/^(Thứ nhất là|Thứ hai là|Thứ ba là|Thứ tư là|Thứ năm là|Trước hết là|Tiếp theo là|Cuối cùng là|Để|Nhằm|Do đó,|Vì vậy,|Tuy nhiên,|Ngoài ra,|Đồng thời,)\s+/i, "")
-      .replace(/^[•–\-▪▸►]\s*/, "")
-      .replace(/[,;:\-]+$/, "")
-      .trim();
+  function condenseLabel(str) {
+    return capitalizeFirst(
+      (str || "")
+        .replace(/^(Thứ nhất là|Thứ hai là|Thứ ba là|Thứ tư là|Thứ năm là|Trước hết là|Tiếp theo là|Cuối cùng là|Để|Nhằm|Do đó,|Vì vậy,|Tuy nhiên,|Ngoài ra,|Đồng thời,)\s+/i, "")
+        .replace(/^(Xem\s+(?:doanh nghiệp|đây|nó)\s+là\s+(?:một\s+)?)/i, "")
+        .replace(/^(Doanh nghiệp\s+phải\s+)/i, "")
+        .replace(/^[•–\-▪▸►]\s*/, "")
+        .replace(/[,;:\-]+$/, "")
+        .trim()
+    );
   }
 
   function splitKeywordList(raw) {
@@ -561,7 +587,7 @@
       .filter(Boolean);
   }
 
-  function parseTableToMindMapBranches(htmlStr) {
+  function parseTableToTreeNodes(htmlStr) {
     const tmp = document.createElement("div");
     tmp.innerHTML = htmlStr || "";
     const rows = Array.from(tmp.querySelectorAll("tr"));
@@ -576,317 +602,417 @@
         if (!cells[c]) continue;
         children.push({
           label: headers[c] ? `${headers[c]}: ${cells[c]}` : cells[c],
-          chips: [],
-          flow: false,
+          children: [],
         });
       }
-      out.push({ label: cells[0], children, chips: [], flow: false });
+      out.push({ label: cells[0], children });
     }
     return out;
   }
 
-  function parseSentenceToBranch(sentence, idx) {
+  function parseSentenceToTreeNode(sentence, idx) {
     const s = sentence.trim().replace(/\.$/, "");
     if (!s) return null;
 
-    // Pattern A: Dual/Parallel Dimensions: "cả về X như ... và về Y như ..."
+    // Pattern A: Dual/Parallel Dimensions: "... cả về X như ... và về Y như ..."
     const dualMatch = s.match(/^(.*?)\s+(?:cả\s+)?về\s+([^\s,;]+(?:\s+[^\s,;]+){0,3}?)\s+(?:như|gồm|là|:)\s+(.+?)\s+và\s+về\s+([^\s,;]+(?:\s+[^\s,;]+){0,3}?)\s+(?:như|gồm|là|:)\s+(.+)$/i);
     if (dualMatch) {
-      const lead = cleanLeadPhrase(dualMatch[1]) || `Ý chính ${idx + 1}`;
+      let lead = dualMatch[1].trim();
+      let sublabel = "";
+      const commaSplit = lead.match(/^Để\s+([^,]+),\s*(.+)$/i);
+      if (commaSplit) {
+        sublabel = capitalizeFirst(commaSplit[1].trim());
+        lead = commaSplit[2].trim();
+      }
+      const branchLabel = condenseLabel(lead) || `Ý chính ${idx + 1}`;
       const dim1 = capitalizeFirst(`Về ${dualMatch[2].trim()}`);
-      const chips1 = splitKeywordList(dualMatch[3]);
+      const leaves1 = splitKeywordList(dualMatch[3]).map((k) => ({ label: k, children: [] }));
       const dim2 = capitalizeFirst(`Về ${dualMatch[4].trim()}`);
-      const chips2 = splitKeywordList(dualMatch[5]);
+      const leaves2 = splitKeywordList(dualMatch[5]).map((k) => ({ label: k, children: [] }));
       return {
-        label: capitalizeFirst(lead),
+        label: branchLabel,
+        sublabel,
         children: [
-          { label: dim1, chips: chips1, flow: false },
-          { label: dim2, chips: chips2, flow: false },
+          { label: dim1, children: leaves1 },
+          { label: dim2, children: leaves2 },
         ],
-        chips: [],
-        flow: false,
       };
     }
 
     // Pattern B: Progression / Lifecycle Chain: "... từ A, B, C đến D"
     const flowMatch = s.match(/^(.+?)\s+từ\s+([^,]+(?:,\s*[^,]+)+)\s+đến\s+(.+)$/i);
     if (flowMatch) {
-      const lead = cleanLeadPhrase(flowMatch[1]) || `Tiến trình ${idx + 1}`;
+      let lead = flowMatch[1].trim();
+      lead = lead.replace(/\s+(?:luôn\s+vận\s+động\s+không\s+ngừng\s+qua\s+các\s+giai\s+đoạn\s+vòng\s+đời|qua\s+các\s+giai\s+đoạn|qua\s+các\s+bước)$/i, " — Vòng đời");
+      const branchLabel = condenseLabel(lead) || `Tiến trình ${idx + 1}`;
       const startItems = flowMatch[2].split(/\s*,\s*/).map((x) => capitalizeFirst(x)).filter(Boolean);
       const endItem = capitalizeFirst(flowMatch[3].trim());
-      return {
-        label: capitalizeFirst(lead),
+      const allSteps = [...startItems, endItem].map((step, si) => ({
+        label: `${si + 1}. ${step}`,
         children: [],
-        chips: [...startItems, endItem],
-        flow: true,
+      }));
+      return {
+        label: branchLabel,
+        children: allSteps,
       };
     }
 
     // Pattern C: Enumeration: "... bao gồm / gồm có / gồm / như / cụ thể là ..."
     const enumMatch = s.match(/^(.+?)\s+(?:bao gồm|gồm có|gồm|cụ thể là|như)\s+(.+)$/i);
     if (enumMatch) {
-      const lead = cleanLeadPhrase(enumMatch[1]) || `Nội dung ${idx + 1}`;
-      const chips = splitKeywordList(enumMatch[2]);
-      return {
-        label: capitalizeFirst(lead),
-        children: [],
-        chips,
-        flow: false,
-      };
+      const branchLabel = condenseLabel(enumMatch[1]) || `Nội dung ${idx + 1}`;
+      const leaves = splitKeywordList(enumMatch[2]).map((k) => ({ label: k, children: [] }));
+      return { label: branchLabel, children: leaves };
     }
 
     // Pattern D: Colon sub-list inside sentence
     const colonIdx = s.indexOf(":");
     if (colonIdx > 2 && colonIdx < 56) {
-      const lead = cleanLeadPhrase(s.slice(0, colonIdx));
+      const branchLabel = condenseLabel(s.slice(0, colonIdx));
       const rest = s.slice(colonIdx + 1).trim();
-      const chips = rest.includes(",") || /\s+và\s+/i.test(rest) ? splitKeywordList(rest) : [capitalizeFirst(rest)];
-      return {
-        label: capitalizeFirst(lead),
+      const leaves = (rest.includes(",") || /\s+và\s+/i.test(rest) ? splitKeywordList(rest) : [capitalizeFirst(rest)]).map((k) => ({
+        label: k,
         children: [],
-        chips,
-        flow: false,
-      };
+      }));
+      return { label: branchLabel, children: leaves };
     }
 
-    // Fallback: Split by comma if long sentence has >= 3 distinct clauses
+    // Pattern E: Long sentence with >= 3 comma clauses
     const commaParts = s.split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
-    if (s.length > 90 && commaParts.length >= 3) {
+    if (s.length > 85 && commaParts.length >= 3) {
       return {
-        label: capitalizeFirst(cleanLeadPhrase(commaParts[0])),
-        children: [],
-        chips: commaParts.slice(1).map(capitalizeFirst),
-        flow: false,
+        label: condenseLabel(commaParts[0]),
+        children: commaParts.slice(1).map((c) => ({ label: capitalizeFirst(c), children: [] })),
       };
     }
 
-    return {
-      label: capitalizeFirst(s),
-      children: [],
-      chips: [],
-      flow: false,
-    };
+    return { label: condenseLabel(s), children: [] };
+  }
+
+  function assignTreeMeta(node, depth, colorIdx, state) {
+    node.id = `n-${state.seq++}`;
+    node.depth = depth;
+    node.colorIdx = colorIdx;
+    state.flatNodes.push(node);
+    (node.children || []).forEach((ch, idx) => {
+      const cIdx = depth === 0 ? idx % 4 : colorIdx;
+      state.parentMap.set(ch, node);
+      assignTreeMeta(ch, depth + 1, cIdx, state);
+    });
   }
 
   function parseBlockToMindMapTree(rawText, rawHtml, btype) {
+    let rootNode;
     if (btype === "table") {
-      const branches = parseTableToMindMapBranches(rawHtml);
-      return {
-        root: "Bảng đối chiếu từ khóa",
-        branches: branches.length ? branches : [{ label: "Dữ liệu bảng", children: [], chips: [], flow: false }],
+      const children = parseTableToTreeNodes(rawHtml);
+      rootNode = {
+        label: "Bảng đối chiếu từ khóa",
+        sublabel: "",
+        children: children.length ? children : [{ label: "Dữ liệu bảng", children: [] }],
       };
-    }
-
-    const text = (rawText || "").replace(/^[•–\-▪▸►]\s*/, "").trim();
-    if (!text) return { root: "Ý chính", branches: [] };
-
-    let root = "";
-    let body = "";
-    const colonIdx = text.indexOf(":");
-    if (colonIdx > 1 && colonIdx < 85) {
-      root = text.slice(0, colonIdx).trim();
-      body = text.slice(colonIdx + 1).trim();
     } else {
-      const words = text.split(/\s+/);
-      root = words.slice(0, Math.min(7, words.length)).join(" ") + (words.length > 7 ? "…" : "");
-      body = text;
-    }
-
-    const sentences = splitSentencesSafe(body);
-    const branches = [];
-    sentences.forEach((sent, idx) => {
-      const br = parseSentenceToBranch(sent, idx);
-      if (br) branches.push(br);
-    });
-    if (!branches.length && body) {
-      branches.push({ label: capitalizeFirst(body), children: [], chips: [], flow: false });
-    }
-
-    return { root: capitalizeFirst(root), branches };
-  }
-
-  function renderChipsHtml(chips, isFlow) {
-    if (!chips || !chips.length) return "";
-    if (isFlow) {
-      return `<div class="bmm-chips bmm-flow">${chips
-        .map((c, i) => `${i > 0 ? '<span class="bmm-arrow" aria-hidden="true">→</span>' : ""}<span class="bmm-chip bmm-flow-chip">${escHtml(c)}</span>`)
-        .join("")}</div>`;
-    }
-    return `<div class="bmm-chips">${chips.map((c) => `<span class="bmm-chip">${escHtml(c)}</span>`).join("")}</div>`;
-  }
-
-  function buildBlockMindMapElement(blk, startStyle) {
-    const origEl = blk.querySelector(".blk-orig-content");
-    const rawText = origEl ? origEl.textContent : blk.textContent || "";
-    const rawHtml = origEl ? origEl.innerHTML : blk.innerHTML;
-    const btype = blk.classList.contains("blk-table") ? "table" : "text";
-    const tree = parseBlockToMindMapTree(rawText, rawHtml, btype);
-    const initialHidden = startStyle === "step";
-    const nodeCls = initialHidden ? "bmm-step-node bmm-hidden" : "bmm-step-node bmm-visible";
-
-    const branchesHtml = tree.branches
-      .map((br, bi) => {
-        const colorIdx = bi % 4;
-        const childrenHtml = (br.children || [])
-          .map(
-            (sub) => `
-            <div class="bmm-sub ${nodeCls}">
-              <div class="bmm-sub-head">${escHtml(sub.label)}</div>
-              ${renderChipsHtml(sub.chips, sub.flow)}
-            </div>`
-          )
-          .join("");
-        const directChips = renderChipsHtml(br.chips, br.flow);
-        const hasSubs = br.children && br.children.length > 0;
-        return `
-          <div class="bmm-branch bmm-color-${colorIdx} ${nodeCls}">
-            <div class="bmm-branch-card">
-              <div class="bmm-branch-head">
-                <span class="bmm-dot"></span>
-                <span class="bmm-branch-title">${escHtml(br.label)}</span>
-                ${hasSubs ? `<span class="bmm-mini-badge"></span>` : ""}
-              </div>
-              ${directChips}
-            </div>
-            ${hasSubs ? `<div class="bmm-sub-list">${childrenHtml}</div>` : ""}
-          </div>`;
-      })
-      .join("");
-
-    const wrap = document.createElement("div");
-    wrap.className = "block-mindmap";
-    wrap.innerHTML = `
-      <div class="bmm-toolbar">
-        <span class="bmm-toolbar-label">🌿 Sơ đồ tư duy đoạn</span>
-        <div class="bmm-toolbar-actions">
-          <button type="button" class="bmm-btn bmm-btn-next" title="Mở nhánh tiếp theo (Space / →)">▶ +1 nhánh</button>
-          <button type="button" class="bmm-btn bmm-btn-all" title="Hiện toàn bộ nhánh hoặc thu về tiêu đề">Hiện hết</button>
-          <button type="button" class="bmm-btn bmm-btn-orig" title="Xem hoặc ẩn đoạn văn bản gốc">Văn bản gốc</button>
-          <button type="button" class="bmm-btn bmm-btn-close" title="Đóng sơ đồ, quay lại văn bản bình thường (Esc)">× Đóng</button>
-        </div>
-      </div>
-      <div class="bmm-canvas">
-        <div class="bmm-root" title="${startStyle === "step" ? "Bấm để mở nhánh tiếp theo" : "Bấm để thu gọn hoặc mở rộng"}">
-          <span class="bmm-root-text">${escHtml(tree.root)}</span>
-          <span class="bmm-root-badge"></span>
-        </div>
-        <div class="bmm-branches">${branchesHtml}</div>
-      </div>
-    `;
-    updateBlockMindMapUI(wrap);
-    return wrap;
-  }
-
-  function updateBlockMindMapUI(wrap) {
-    if (!wrap) return;
-    const allNodes = wrap.querySelectorAll(".bmm-step-node");
-    const hiddenNodes = wrap.querySelectorAll(".bmm-step-node.bmm-hidden");
-    const rootBadge = wrap.querySelector(".bmm-root-badge");
-    const btnNext = wrap.querySelector(".bmm-btn-next");
-    const btnAll = wrap.querySelector(".bmm-btn-all");
-
-    if (rootBadge) {
-      rootBadge.textContent =
-        allNodes.length === 0
-          ? ""
-          : hiddenNodes.length === 0
-          ? "Đã mở hết"
-          : `+${hiddenNodes.length} nhánh`;
-    }
-    if (btnNext) btnNext.disabled = hiddenNodes.length === 0;
-    if (btnAll) btnAll.textContent = hiddenNodes.length === 0 ? "Về tiêu đề" : "Hiện hết";
-
-    wrap.querySelectorAll(".bmm-branch").forEach((br) => {
-      const subs = br.querySelectorAll(".bmm-sub");
-      const hidSubs = br.querySelectorAll(".bmm-sub.bmm-hidden");
-      const badge = br.querySelector(".bmm-mini-badge");
-      if (badge) {
-        badge.textContent = subs.length === 0 ? "" : hidSubs.length === 0 ? "✓" : `+${hidSubs.length}`;
+      const text = (rawText || "").replace(/^[•–\-▪▸►]\s*/, "").trim();
+      let rootLabel = "Ý chính";
+      let body = text;
+      const colonIdx = text.indexOf(":");
+      if (colonIdx > 1 && colonIdx < 85) {
+        rootLabel = text.slice(0, colonIdx).trim();
+        body = text.slice(colonIdx + 1).trim();
+      } else {
+        const words = text.split(/\s+/);
+        rootLabel = words.slice(0, Math.min(7, words.length)).join(" ") + (words.length > 7 ? "…" : "");
+        body = text;
       }
+
+      const sentences = splitSentencesSafe(body);
+      const children = [];
+      sentences.forEach((sent, idx) => {
+        const br = parseSentenceToTreeNode(sent, idx);
+        if (br) children.push(br);
+      });
+      if (!children.length && body) {
+        children.push({ label: condenseLabel(body), children: [] });
+      }
+      rootNode = { label: capitalizeFirst(rootLabel), sublabel: "", children };
+    }
+
+    const metaState = { seq: 0, flatNodes: [], parentMap: new Map() };
+    assignTreeMeta(rootNode, 0, 0, metaState);
+    // Re-key parentMap by node.id for O(1) lookup
+    const parentById = new Map();
+    metaState.parentMap.forEach((parent, child) => parentById.set(child.id, parent.id));
+    return {
+      root: rootNode,
+      flatNodes: metaState.flatNodes,
+      parentById,
+    };
+  }
+
+  function countHiddenDescendants(node, revealedIds) {
+    let cnt = 0;
+    for (const ch of node.children || []) {
+      if (!revealedIds.has(ch.id)) cnt++;
+      cnt += countHiddenDescendants(ch, revealedIds);
+    }
+    return cnt;
+  }
+
+  function renderMindMapStage() {
+    if (!mmState) return;
+    const { tree, revealedIds, latestId, zoom } = mmState;
+    const totalCount = tree.flatNodes.length;
+    const shownCount = revealedIds.size;
+
+    if (mmProgressPill) mmProgressPill.textContent = `${shownCount} / ${totalCount} nút`;
+    if (mmBtnNext) mmBtnNext.disabled = shownCount >= totalCount;
+    if (mmBtnPrev) mmBtnPrev.disabled = mmState.revealStack.length === 0;
+
+    // 1. Render visible nodes into DOM to measure natural sizes
+    mmNodesLayer.innerHTML = "";
+    mmSvgLinks.innerHTML = "";
+    const domById = new Map();
+
+    for (const node of tree.flatNodes) {
+      if (!revealedIds.has(node.id)) continue;
+      const el = document.createElement("div");
+      el.className = `mm-node mm-depth-${Math.min(node.depth, 3)} mm-c-${node.colorIdx}`;
+      if (node.id === latestId) el.classList.add("mm-latest");
+      el.dataset.nodeId = node.id;
+
+      const hiddenKids = countHiddenDescendants(node, revealedIds);
+      const badgeHtml =
+        hiddenKids > 0
+          ? `<span class="mm-node-badge" title="Còn ${hiddenKids} nhánh ẩn — bấm để mở thêm 1">+${hiddenKids}</span>`
+          : "";
+      const subHtml = node.sublabel ? `<div class="mm-node-sub">${escHtml(node.sublabel)}</div>` : "";
+      el.innerHTML = `<div class="mm-node-main"><span class="mm-node-text">${escHtml(node.label)}</span>${badgeHtml}</div>${subHtml}`;
+      mmNodesLayer.appendChild(el);
+      domById.set(node.id, el);
+    }
+
+    // 2. Measure every visible node
+    const metrics = new Map();
+    domById.forEach((el, id) => {
+      metrics.set(id, { w: el.offsetWidth, h: el.offsetHeight });
     });
-  }
 
-  function openBlockMindMap(blk) {
-    if (!blk || blk.querySelector(".block-mindmap")) return;
-    if (!blk.querySelector(".blk-orig-content")) {
-      const orig = document.createElement("div");
-      orig.className = "blk-orig-content";
-      orig.innerHTML = blk.innerHTML;
-      blk.innerHTML = "";
-      blk.appendChild(orig);
+    // 3. Tidy horizontal tree layout on visible subtree
+    const H_GAP = 64;
+    const V_GAP = 14;
+    const PAD_X = 48;
+    const PAD_Y = 44;
+
+    const visibleKids = (node) => (node.children || []).filter((c) => revealedIds.has(c.id));
+
+    function computeSubtreeHeight(node) {
+      const kids = visibleKids(node);
+      const m = metrics.get(node.id) || { w: 120, h: 40 };
+      if (!kids.length) {
+        m.subH = m.h;
+        return m.subH;
+      }
+      let sum = 0;
+      kids.forEach((k, i) => {
+        sum += computeSubtreeHeight(k);
+        if (i > 0) sum += V_GAP;
+      });
+      m.subH = Math.max(m.h, sum);
+      return m.subH;
     }
-    blk.classList.add("has-mindmap");
-    const wrap = buildBlockMindMapElement(blk, prefs.mindmapStyle || "step");
-    blk.appendChild(wrap);
-    activeBlockMindMap = wrap;
-    setActiveBlock(blk, false, true);
-    wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+    const totalH = computeSubtreeHeight(tree.root);
+    let maxX = 0;
+
+    function assignCoords(node, x, topY) {
+      const m = metrics.get(node.id);
+      const kids = visibleKids(node);
+      if (!kids.length) {
+        m.x = x;
+        m.y = topY + (m.subH - m.h) / 2;
+        maxX = Math.max(maxX, m.x + m.w);
+        return;
+      }
+      const childX = x + m.w + H_GAP;
+      let curY = topY;
+      let totalKidsH = 0;
+      kids.forEach((k, i) => {
+        totalKidsH += metrics.get(k.id).subH + (i > 0 ? V_GAP : 0);
+      });
+      if (totalKidsH < m.subH) curY += (m.subH - totalKidsH) / 2;
+
+      kids.forEach((k) => {
+        const km = metrics.get(k.id);
+        assignCoords(k, childX, curY);
+        curY += km.subH + V_GAP;
+      });
+
+      const firstM = metrics.get(kids[0].id);
+      const lastM = metrics.get(kids[kids.length - 1].id);
+      const centerKidsY = (firstM.y + firstM.h / 2 + lastM.y + lastM.h / 2) / 2;
+      m.x = x;
+      m.y = centerKidsY - m.h / 2;
+      maxX = Math.max(maxX, m.x + m.w);
+    }
+
+    assignCoords(tree.root, PAD_X, PAD_Y);
+
+    const canvasW = Math.max(maxX + PAD_X, 600);
+    const canvasH = Math.max(totalH + PAD_Y * 2, 340);
+
+    mmStageInner.style.width = `${canvasW}px`;
+    mmStageInner.style.height = `${canvasH}px`;
+    mmStageInner.style.transform = `scale(${zoom})`;
+    mmSvgLinks.setAttribute("width", String(canvasW));
+    mmSvgLinks.setAttribute("height", String(canvasH));
+    mmSvgLinks.setAttribute("viewBox", `0 0 ${canvasW} ${canvasH}`);
+
+    // 4. Position DOM nodes & draw curved cubic-Bezier SVG edges
+    domById.forEach((el, id) => {
+      const m = metrics.get(id);
+      el.style.left = `${m.x}px`;
+      el.style.top = `${m.y}px`;
+    });
+
+    const svgNs = "http://www.w3.org/2000/svg";
+    for (const node of tree.flatNodes) {
+      if (!revealedIds.has(node.id) || node.depth === 0) continue;
+      const pId = tree.parentById.get(node.id);
+      if (!pId || !revealedIds.has(pId)) continue;
+      const pm = metrics.get(pId);
+      const cm = metrics.get(node.id);
+      const x1 = pm.x + pm.w;
+      const y1 = pm.y + pm.h / 2;
+      const x2 = cm.x;
+      const y2 = cm.y + cm.h / 2;
+      const cpx = (x1 + x2) / 2;
+
+      const path = document.createElementNS(svgNs, "path");
+      path.setAttribute("d", `M ${x1} ${y1} C ${cpx} ${y1}, ${cpx} ${y2}, ${x2} ${y2}`);
+      path.setAttribute("class", `mm-link mm-link-c-${node.colorIdx}`);
+      path.setAttribute("stroke-width", node.depth === 1 ? "2.6" : "2");
+      mmSvgLinks.appendChild(path);
+    }
+
+    if (latestId && domById.has(latestId)) {
+      const latestEl = domById.get(latestId);
+      latestEl.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+    }
   }
 
-  function closeBlockMindMap(blk) {
+  function openMindMapModal(blk) {
     if (!blk) return;
-    const wrap = blk.querySelector(".block-mindmap");
-    if (wrap) {
-      if (activeBlockMindMap === wrap) activeBlockMindMap = null;
-      wrap.remove();
+    const rawText = blk.textContent || "";
+    const btype = blk.classList.contains("blk-table") ? "table" : "text";
+    const tree = parseBlockToMindMapTree(rawText, blk.innerHTML, btype);
+
+    const revealedIds = new Set([tree.root.id]);
+    const revealStack = [];
+    if (prefs.mindmapStyle === "full") {
+      tree.flatNodes.forEach((n) => revealedIds.add(n.id));
     }
-    blk.classList.remove("has-mindmap", "show-orig-peek");
+
+    mmState = {
+      blk,
+      tree,
+      revealedIds,
+      revealStack,
+      latestId: tree.root.id,
+      zoom: 1,
+    };
+
+    if (mmOrigStrip) {
+      mmOrigStrip.innerHTML = blk.innerHTML;
+      mmOrigStrip.hidden = true;
+    }
+    if (mmBtnOrig) mmBtnOrig.classList.remove("active");
+    mmModalEl.hidden = false;
+    setActiveBlock(blk, false, true);
+    requestAnimationFrame(() => renderMindMapStage());
   }
 
-  function closeAllBlockMindMaps() {
-    paperSheetEl.querySelectorAll(".study-block.has-mindmap").forEach((b) => closeBlockMindMap(b));
-    activeBlockMindMap = null;
+  function closeMindMapModal() {
+    if (mmModalEl) mmModalEl.hidden = true;
+    mmState = null;
   }
 
-  function stepBlockMindMapNext(wrap) {
-    if (!wrap) return false;
-    const nextNode = wrap.querySelector(".bmm-step-node.bmm-hidden");
-    if (!nextNode) {
-      showToast("Đã mở hết các nhánh của đoạn này ✓");
+  function mmRevealNextOne(targetParentId = null) {
+    if (!mmState) return false;
+    const { tree, revealedIds, revealStack } = mmState;
+    let candidate = null;
+
+    if (targetParentId) {
+      const parentNode = tree.flatNodes.find((n) => n.id === targetParentId);
+      if (parentNode) {
+        candidate = (parentNode.children || []).find((c) => !revealedIds.has(c.id)) || null;
+      }
+    }
+    if (!candidate) {
+      candidate = tree.flatNodes.find((n) => {
+        if (revealedIds.has(n.id)) return false;
+        const pId = tree.parentById.get(n.id);
+        return !pId || revealedIds.has(pId);
+      }) || null;
+    }
+
+    if (!candidate) {
+      showToast("Đã mở hết tất cả nhánh của đoạn này ✓");
       return false;
     }
-    const parentBr = nextNode.closest(".bmm-branch.bmm-hidden");
-    if (parentBr && parentBr !== nextNode) {
-      parentBr.classList.remove("bmm-hidden");
-      parentBr.classList.add("bmm-visible");
+
+    revealedIds.add(candidate.id);
+    revealStack.push(candidate.id);
+    mmState.latestId = candidate.id;
+    renderMindMapStage();
+    return true;
+  }
+
+  function mmHideLastOne() {
+    if (!mmState || !mmState.revealStack.length) {
+      showToast("Đang ở nút gốc");
+      return false;
     }
-    nextNode.classList.remove("bmm-hidden");
-    nextNode.classList.add("bmm-visible");
-    wrap.querySelectorAll(".bmm-latest").forEach((el) => el.classList.remove("bmm-latest"));
-    nextNode.classList.add("bmm-latest");
-    updateBlockMindMapUI(wrap);
-    nextNode.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const { tree, revealedIds, revealStack } = mmState;
+    const lastId = revealStack.pop();
+    const removeSubtree = (node) => {
+      revealedIds.delete(node.id);
+      (node.children || []).forEach(removeSubtree);
+    };
+    const targetNode = tree.flatNodes.find((n) => n.id === lastId);
+    if (targetNode) removeSubtree(targetNode);
+    mmState.latestId = revealStack.length ? revealStack[revealStack.length - 1] : tree.root.id;
+    renderMindMapStage();
     return true;
   }
 
-  function stepBlockMindMapPrev(wrap) {
-    if (!wrap) return false;
-    const shown = Array.from(wrap.querySelectorAll(".bmm-step-node:not(.bmm-hidden)"));
-    if (!shown.length) return false;
-    const last = shown[shown.length - 1];
-    last.classList.add("bmm-hidden");
-    last.classList.remove("bmm-visible", "bmm-latest");
-    updateBlockMindMapUI(wrap);
-    return true;
+  function mmApplyStyleOnOpenModal(style) {
+    if (!mmState) return;
+    const { tree, revealedIds, revealStack } = mmState;
+    revealedIds.clear();
+    revealedIds.add(tree.root.id);
+    revealStack.length = 0;
+    if (style === "full") {
+      tree.flatNodes.forEach((n) => revealedIds.add(n.id));
+    }
+    mmState.latestId = tree.root.id;
+    renderMindMapStage();
   }
 
-  function setBlockMindMapExpandAll(wrap, expand) {
-    if (!wrap) return;
-    wrap.querySelectorAll(".bmm-step-node").forEach((n) => {
-      n.classList.toggle("bmm-hidden", !expand);
-      n.classList.toggle("bmm-visible", expand);
-      n.classList.remove("bmm-latest");
-    });
-    updateBlockMindMapUI(wrap);
+  function mmSwitchSiblingBlock(delta) {
+    if (!mmState || !mmState.blk) return;
+    const idx = readableBlocks.indexOf(mmState.blk);
+    if (idx === -1) return;
+    const nextIdx = Math.max(0, Math.min(readableBlocks.length - 1, idx + delta));
+    if (nextIdx === idx) return;
+    openMindMapModal(readableBlocks[nextIdx]);
   }
 
   function toggleMindMapActive() {
     const next = !prefs.mindmapActive;
-    if (!next) closeAllBlockMindMaps();
+    if (!next) closeMindMapModal();
     updatePref({ mindmapActive: next });
     if (next) {
-      const label = prefs.mindmapStyle === "full" ? "Hiện hết" : "Mở từng nhánh";
-      showToast(`Sơ đồ đoạn (${label}): bấm vào bất kỳ đoạn nào để vẽ sơ đồ`);
+      const label = prefs.mindmapStyle === "full" ? "Hiện hết" : "Từng nhánh";
+      showToast(`Sơ đồ đoạn (${label}): bấm vào bất kỳ đoạn nào để mở sơ đồ tư duy`);
     } else {
       showToast("Đã tắt chế độ Sơ đồ tư duy đoạn");
     }
@@ -895,13 +1021,11 @@
   function setMindMapStyle(style) {
     if (!["full", "step"].includes(style)) return;
     updatePref({ mindmapStyle: style });
-    if (activeBlockMindMap && activeBlockMindMap.isConnected) {
-      setBlockMindMapExpandAll(activeBlockMindMap, style === "full");
-    }
+    if (mmState) mmApplyStyleOnOpenModal(style);
     showToast(
       style === "full"
-        ? "Chế độ Sơ đồ: bấm đoạn → hiện nguyên sơ đồ ngay"
-        : "Chế độ Sơ đồ: bấm đoạn → hiện tiêu đề, bấm dần từng nhánh"
+        ? "Chế độ Sơ đồ: bấm đoạn → hiện hết toàn bộ cây"
+        : "Chế độ Sơ đồ: bấm đoạn → mở từng nhánh 1"
     );
   }
 
@@ -1048,60 +1172,9 @@
     const blk = e.target.closest(".study-block");
     const mode = prefs.recallMode || "off";
 
-    // Handle interactions inside an open inline Block Mind Map
-    const inMindMap = e.target.closest(".block-mindmap");
-    if (inMindMap && blk) {
-      activeBlockMindMap = inMindMap;
-      if (e.target.closest(".bmm-btn-close")) {
-        closeBlockMindMap(blk);
-        return;
-      }
-      if (e.target.closest(".bmm-btn-orig")) {
-        blk.classList.toggle("show-orig-peek");
-        return;
-      }
-      if (e.target.closest(".bmm-btn-next")) {
-        stepBlockMindMapNext(inMindMap);
-        return;
-      }
-      if (e.target.closest(".bmm-btn-all")) {
-        const hasHidden = inMindMap.querySelector(".bmm-step-node.bmm-hidden") !== null;
-        setBlockMindMapExpandAll(inMindMap, hasHidden);
-        return;
-      }
-      if (e.target.closest(".bmm-root")) {
-        const hasHidden = inMindMap.querySelector(".bmm-step-node.bmm-hidden") !== null;
-        if (prefs.mindmapStyle === "step" && hasHidden) {
-          stepBlockMindMapNext(inMindMap);
-        } else {
-          setBlockMindMapExpandAll(inMindMap, hasHidden);
-        }
-        return;
-      }
-      const brHead = e.target.closest(".bmm-branch-head");
-      if (brHead) {
-        const br = brHead.closest(".bmm-branch");
-        if (br) {
-          const hidSub = br.querySelector(".bmm-sub.bmm-hidden");
-          if (hidSub) {
-            hidSub.classList.remove("bmm-hidden");
-            hidSub.classList.add("bmm-visible");
-          } else {
-            br.querySelectorAll(".bmm-sub").forEach((s) => {
-              s.classList.add("bmm-hidden");
-              s.classList.remove("bmm-visible");
-            });
-          }
-          updateBlockMindMapUI(inMindMap);
-        }
-        return;
-      }
-      return;
-    }
-
-    // If Mind Map mode is active, clicking any study-block converts it to an inline Mind Map
+    // If Mind Map mode is active, clicking any study-block opens the real SVG Mind-Map Stage Modal
     if (prefs.mindmapActive && blk) {
-      openBlockMindMap(blk);
+      openMindMapModal(blk);
       return;
     }
 
@@ -1232,6 +1305,57 @@
       if (btn && btn.dataset.mmStyle) setMindMapStyle(btn.dataset.mmStyle);
     });
   }
+  if (mmModalStyleGroup) {
+    mmModalStyleGroup.addEventListener("click", (e) => {
+      const btn = e.target.closest(".mm-mode-btn");
+      if (btn && btn.dataset.mmStyle) setMindMapStyle(btn.dataset.mmStyle);
+    });
+  }
+  if (mmBtnClose) mmBtnClose.addEventListener("click", closeMindMapModal);
+  if (mmModalEl) {
+    mmModalEl.addEventListener("click", (e) => {
+      if (e.target === mmModalEl) closeMindMapModal();
+    });
+  }
+  if (mmBtnNext) mmBtnNext.addEventListener("click", () => mmRevealNextOne());
+  if (mmBtnPrev) mmBtnPrev.addEventListener("click", () => mmHideLastOne());
+  if (mmBtnReset) mmBtnReset.addEventListener("click", () => mmApplyStyleOnOpenModal("step"));
+  if (mmBtnPrevBlk) mmBtnPrevBlk.addEventListener("click", () => mmSwitchSiblingBlock(-1));
+  if (mmBtnNextBlk) mmBtnNextBlk.addEventListener("click", () => mmSwitchSiblingBlock(1));
+  if (mmBtnOrig) {
+    mmBtnOrig.addEventListener("click", () => {
+      if (!mmOrigStrip) return;
+      mmOrigStrip.hidden = !mmOrigStrip.hidden;
+      mmBtnOrig.classList.toggle("active", !mmOrigStrip.hidden);
+    });
+  }
+  if (mmBtnZoomIn) {
+    mmBtnZoomIn.addEventListener("click", () => {
+      if (!mmState) return;
+      mmState.zoom = Math.min(1.4, Number((mmState.zoom + 0.1).toFixed(2)));
+      renderMindMapStage();
+    });
+  }
+  if (mmBtnZoomOut) {
+    mmBtnZoomOut.addEventListener("click", () => {
+      if (!mmState) return;
+      mmState.zoom = Math.max(0.65, Number((mmState.zoom - 0.1).toFixed(2)));
+      renderMindMapStage();
+    });
+  }
+  if (mmNodesLayer) {
+    mmNodesLayer.addEventListener("click", (e) => {
+      const nodeEl = e.target.closest(".mm-node");
+      if (!nodeEl || !mmState) return;
+      const nid = nodeEl.dataset.nodeId;
+      if (e.target.closest(".mm-node-badge")) {
+        mmRevealNextOne(nid);
+        return;
+      }
+      // Clicking a node reveals its next hidden child (or next node in tree)
+      mmRevealNextOne(nid);
+    });
+  }
   btnStepNext.addEventListener("click", () => stepRevealNext());
   btnStepPrev.addEventListener("click", () => stepHidePrev());
   btnStepReset.addEventListener("click", () => resetAllRevealed());
@@ -1305,29 +1429,45 @@
       return;
     }
     if (e.key === "Escape") {
+      if (mmModalEl && !mmModalEl.hidden) {
+        closeMindMapModal();
+        return;
+      }
       if (!searchModalEl.hidden) closeSearch();
       if (!popoverEl.hidden) {
         popoverEl.hidden = true;
         btnAppearance.setAttribute("aria-expanded", "false");
-      }
-      if (activeBlockMindMap && activeBlockMindMap.isConnected) {
-        const blk = activeBlockMindMap.closest(".study-block");
-        if (blk) closeBlockMindMap(blk);
       }
       return;
     }
     if (inInput) return;
 
     const mode = prefs.recallMode || "off";
+    if (mmModalEl && !mmModalEl.hidden) {
+      if (e.key === " " || e.key === "ArrowRight" || e.key === "Enter") {
+        e.preventDefault();
+        mmRevealNextOne();
+      } else if (e.key === "Backspace" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        mmHideLastOne();
+      } else if (e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        mmApplyStyleOnOpenModal("step");
+      } else if (e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        mmApplyStyleOnOpenModal("full");
+      } else if (e.key === "[") {
+        e.preventDefault();
+        mmSwitchSiblingBlock(-1);
+      } else if (e.key === "]") {
+        e.preventDefault();
+        mmSwitchSiblingBlock(1);
+      }
+      return;
+    }
     if (e.key === "/") {
       e.preventDefault();
       openSearch();
-    } else if (activeBlockMindMap && activeBlockMindMap.isConnected && (e.key === " " || e.key === "ArrowRight")) {
-      e.preventDefault();
-      stepBlockMindMapNext(activeBlockMindMap);
-    } else if (activeBlockMindMap && activeBlockMindMap.isConnected && (e.key === "Backspace" || e.key === "ArrowLeft")) {
-      e.preventDefault();
-      stepBlockMindMapPrev(activeBlockMindMap);
     } else if (mode === "step" && (e.key === " " || e.key === "Enter" || e.key.toLowerCase() === "j" || e.key === "ArrowDown")) {
       e.preventDefault();
       stepRevealNext();

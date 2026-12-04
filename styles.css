@@ -1083,7 +1083,7 @@ body.recall-step-mode .paper-sheet {
 }
 
 /* ==========================================================================
-   Per-Paragraph Horizontal Mind-Map Mode (Trà Sữa Edition)
+   Real Horizontal SVG Bezier Mind-Map Stage Modal (Trà Sữa Edition)
    ========================================================================== */
 .mm-style-group {
   display: inline-flex;
@@ -1118,16 +1118,15 @@ body.recall-step-mode .paper-sheet {
   color: var(--accent-ink);
 }
 
-body.block-mindmap-mode .study-block:not(.has-mindmap) {
-  transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+body.block-mindmap-mode .study-block {
+  transition: background 150ms ease, border-color 150ms ease;
 }
-body.block-mindmap-mode .study-block:not(.has-mindmap):hover {
+body.block-mindmap-mode .study-block:hover {
   border-left-color: var(--accent);
   background: var(--bg-cursor);
-  box-shadow: inset 0 0 0 1px dashed var(--accent-soft);
 }
-body.block-mindmap-mode .study-block:not(.has-mindmap):hover::after {
-  content: "🌿 Bấm vẽ sơ đồ";
+body.block-mindmap-mode .study-block:hover::after {
+  content: "🌿 Bấm mở sơ đồ";
   position: absolute;
   top: 6px;
   right: 10px;
@@ -1142,296 +1141,283 @@ body.block-mindmap-mode .study-block:not(.has-mindmap):hover::after {
   pointer-events: none;
 }
 
-.study-block.has-mindmap {
-  padding: 0;
-  margin: 12px -6px;
-  border-left-color: transparent;
-  background: transparent !important;
-  cursor: default;
-}
-.study-block.has-mindmap::after {
-  display: none !important;
-}
-.study-block.has-mindmap .blk-orig-content {
-  display: none;
-  margin-top: 10px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--bg-subtle);
-  border: 1px dashed var(--border);
-  font-size: 0.92em;
-  color: var(--ink-secondary);
-}
-.study-block.has-mindmap.show-orig-peek .blk-orig-content {
-  display: block;
+.mm-modal-backdrop {
+  padding-top: 4vh;
+  align-items: center;
 }
 
-.block-mindmap {
-  background: var(--bg-elevated);
+.mm-modal-dialog {
+  width: min(1200px, 94vw);
+  height: min(86vh, 800px);
+  background: var(--bg-paper);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 12px 14px 16px;
-  box-shadow: 0 4px 16px rgba(68, 45, 26, 0.06);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   font-family: var(--font-sans);
+  --mm-c0: var(--accent);
+  --mm-c1: var(--done);
+  --mm-c2: var(--copying);
+  --mm-c3: #8D5B6B;
 }
 
-.bmm-toolbar {
+.mm-modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding-bottom: 10px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--border-soft);
+  padding: 10px 16px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
 }
-.bmm-toolbar-label {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--accent);
-  letter-spacing: 0.01em;
-}
-.bmm-toolbar-actions {
+
+.mm-header-left,
+.mm-header-center,
+.mm-header-right {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
 }
-.bmm-btn {
+
+.mm-modal-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-heading);
+}
+
+.mm-progress-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
-  background: var(--bg-card);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.mm-hdr-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
   color: var(--ink-primary);
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 4px 10px;
+  padding: 5px 10px;
   border-radius: 999px;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 140ms ease;
 }
-.bmm-btn:hover:not(:disabled) {
+.mm-hdr-btn:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--bg-subtle);
 }
-.bmm-btn:disabled {
-  opacity: 0.45;
+.mm-hdr-btn:disabled {
+  opacity: 0.42;
   cursor: default;
 }
-.bmm-btn-next:not(:disabled) {
+.mm-hdr-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.mm-hdr-primary:not(:disabled) {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
 }
-.bmm-btn-next:hover:not(:disabled) {
+.mm-hdr-primary:hover:not(:disabled) {
   opacity: 0.92;
   color: var(--accent-ink);
 }
 
-/* Horizontal Mind-Map Canvas: Root on Left → Branches on Right */
-.bmm-canvas {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  overflow-x: auto;
-  padding: 4px 2px;
-}
-
-.bmm-root {
-  flex: 0 0 auto;
-  max-width: 230px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 12px 15px;
-  border-radius: 13px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 13.5px;
-  font-weight: 700;
-  line-height: 1.4;
-  cursor: pointer;
-  box-shadow: 0 4px 14px var(--accent-soft);
-  transition: transform 140ms ease, box-shadow 140ms ease;
-}
-.bmm-root:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px var(--accent-soft);
-}
-.bmm-root-badge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.22);
-  color: var(--accent-ink);
-}
-
-.bmm-branches {
+.mm-stage-viewport {
   flex: 1;
-  min-width: 260px;
-  margin-left: 16px;
-  padding-left: 18px;
-  border-left: 2px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.bmm-branch {
+  overflow: auto;
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  animation: bmmPopIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  background-color: var(--bg-paper);
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 22px 22px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
-.bmm-branch::before {
-  content: "";
+
+.mm-stage-inner {
+  position: relative;
+  transform-origin: 0 0;
+  transition: transform 150ms ease;
+}
+
+.mm-svg-links {
   position: absolute;
-  left: -19px;
-  top: 17px;
-  width: 18px;
-  height: 2px;
-  background: var(--border);
+  top: 0;
+  left: 0;
+  pointer-events: none;
 }
 
-/* 4 Tea/Botanical Branch Tints */
-.bmm-color-0 { --br-accent: var(--accent); }
-.bmm-color-1 { --br-accent: var(--done); }
-.bmm-color-2 { --br-accent: var(--copying); }
-.bmm-color-3 { --br-accent: #8B634B; }
+.mm-link {
+  fill: none;
+  stroke-linecap: round;
+  opacity: 0.85;
+  transition: d 200ms ease;
+}
+.mm-link-c-0 { stroke: var(--mm-c0); }
+.mm-link-c-1 { stroke: var(--mm-c1); }
+.mm-link-c-2 { stroke: var(--mm-c2); }
+.mm-link-c-3 { stroke: var(--mm-c3); }
 
-.bmm-branch-card {
-  padding: 9px 13px;
-  border-radius: 11px;
+.mm-nodes-layer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.mm-node {
+  position: absolute;
+  max-width: 280px;
+  padding: 9px 14px;
+  border-radius: 12px;
   background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-left: 4px solid var(--br-accent, var(--accent));
+  border: 1.5px solid var(--border);
+  color: var(--ink-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.42;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(68, 45, 26, 0.06);
+  transition: left 200ms ease, top 200ms ease, transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+  animation: mmNodePop 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+}
+.mm-node:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(68, 45, 26, 0.11);
 }
 
-.bmm-branch-head {
+.mm-node-main {
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.45;
-  color: var(--ink-heading);
 }
-.bmm-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--br-accent, var(--accent));
-  flex-shrink: 0;
-}
-.bmm-branch-title {
+.mm-node-text {
   flex: 1;
 }
-.bmm-mini-badge {
+.mm-node-sub {
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+.mm-node-badge {
+  flex-shrink: 0;
   font-size: 11px;
   font-weight: 700;
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--bg-subtle);
-  color: var(--br-accent, var(--accent));
-}
-
-.bmm-sub-list {
-  margin-left: 16px;
-  padding-left: 14px;
-  border-left: 2px dashed var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-.bmm-sub {
-  position: relative;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: var(--bg-paper);
-  border: 1px solid var(--border-soft);
-  animation: bmmPopIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.bmm-sub::before {
-  content: "";
-  position: absolute;
-  left: -15px;
-  top: 15px;
-  width: 14px;
-  height: 2px;
-  background: var(--border);
-}
-.bmm-sub-head {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--br-accent, var(--accent));
-  margin-bottom: 5px;
-}
-
-.bmm-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  margin-top: 6px;
-}
-.bmm-sub .bmm-chips {
-  margin-top: 2px;
-}
-.bmm-chip {
-  display: inline-block;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--bg-subtle);
   border: 1px solid var(--border);
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1.4;
-  color: var(--ink-primary);
+  color: var(--accent);
 }
-.bmm-arrow {
-  font-size: 12px;
+
+/* Depth 0: Root */
+.mm-depth-0 {
+  max-width: 240px;
+  padding: 13px 18px;
+  border-radius: 15px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14.5px;
   font-weight: 700;
-  color: var(--br-accent, var(--accent));
+  box-shadow: 0 6px 20px var(--accent-soft);
+}
+.mm-depth-0 .mm-node-badge {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: var(--accent-ink);
 }
 
-.bmm-hidden {
-  display: none !important;
+/* Depth 1: Main Branches */
+.mm-depth-1 {
+  font-weight: 600;
+  color: var(--ink-heading);
+  border-left-width: 4px;
 }
-.bmm-latest > .bmm-branch-card,
-.bmm-sub.bmm-latest {
+.mm-depth-1.mm-c-0 { border-left-color: var(--mm-c0); }
+.mm-depth-1.mm-c-1 { border-left-color: var(--mm-c1); }
+.mm-depth-1.mm-c-2 { border-left-color: var(--mm-c2); }
+.mm-depth-1.mm-c-3 { border-left-color: var(--mm-c3); }
+
+/* Depth 2+: Sub-branches & Leaves */
+.mm-depth-2,
+.mm-depth-3 {
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+.mm-depth-2.mm-c-0, .mm-depth-3.mm-c-0 { border-color: color-mix(in srgb, var(--mm-c0) 45%, var(--border)); }
+.mm-depth-2.mm-c-1, .mm-depth-3.mm-c-1 { border-color: color-mix(in srgb, var(--mm-c1) 45%, var(--border)); }
+.mm-depth-2.mm-c-2, .mm-depth-3.mm-c-2 { border-color: color-mix(in srgb, var(--mm-c2) 45%, var(--border)); }
+.mm-depth-2.mm-c-3, .mm-depth-3.mm-c-3 { border-color: color-mix(in srgb, var(--mm-c3) 45%, var(--border)); }
+
+.mm-node.mm-latest:not(.mm-depth-0) {
   border-color: var(--accent) !important;
-  box-shadow: 0 0 0 2px var(--bg-cursor-strong);
+  box-shadow: 0 0 0 3px var(--bg-cursor-strong), 0 6px 16px rgba(68, 45, 26, 0.12);
 }
 
-@keyframes bmmPopIn {
+.mm-orig-strip {
+  padding: 10px 18px;
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink-primary);
+  max-height: 140px;
+  overflow-y: auto;
+}
+.mm-orig-strip[hidden] {
+  display: none;
+}
+
+.mm-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 14px;
+  background: var(--bg-sidebar);
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+.mm-modal-footer kbd {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--ink-secondary);
+}
+
+@keyframes mmNodePop {
   from {
     opacity: 0;
-    transform: translateX(-6px);
+    transform: scale(0.95);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@media (max-width: 760px) {
-  .bmm-canvas {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .bmm-root {
-    max-width: none;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .bmm-branches {
-    margin-left: 8px;
-    margin-top: 10px;
+    transform: scale(1);
   }
 }
 
