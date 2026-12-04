@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="milk-tea" data-font="sans" data-width="standard">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phòng Đọc Ôn Thi Kỳ 5 — Trà Sữa &amp; Giấy Be</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Warm Amber Blue-Light Filter Overlay -->
+  <div id="warmth-veil" class="warmth-veil" aria-hidden="true"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <button id="btn-toggle-sidebar" class="icon-btn" title="Ẩn/Hiện mục lục (B)" aria-label="Ẩn hoặc hiện mục lục">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+          <line x1="9" y1="4" x2="9" y2="20"></line>
+        </svg>
+      </button>
+      <div class="brand-mark" title="Phòng Đọc Ôn Thi Kỳ 5">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">Trà Sữa Reader</span>
+      </div>
+    </div>
+
+    <nav id="subject-tabs" class="subject-tabs" aria-label="Chọn môn học">
+      <!-- Populated dynamically by app.js -->
+    </nav>
+
+    <div class="topbar-right">
+      <button id="btn-open-docx" class="pill-btn subtle-btn" title="Mở hoặc kéo thả bất kỳ file .docx nào khác">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 5v14M5 12h14"></path>
+        </svg>
+        <span>Mở .docx</span>
+      </button>
+      <input type="file" id="docx-file-input" accept=".docx" hidden />
+
+      <button id="btn-search" class="icon-btn" title="Tìm kiếm nhanh (Ctrl+K hoặc /)" aria-label="Tìm kiếm">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+        </svg>
+      </button>
+
+      <button id="btn-focus-dim" class="pill-btn toggle-btn" title="Tập trung dòng đang chép — làm mờ các đoạn khác (F)" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path>
+        </svg>
+        <span class="btn-label">Tập trung</span>
+      </button>
+
+      <button id="btn-recall" class="pill-btn toggle-btn" title="Che đáp án để tự nhẩm lại bài (H)" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+          <line x1="1" y1="1" x2="23" y2="23"></line>
+        </svg>
+        <span class="btn-label">Che nhẩm</span>
+      </button>
+
+      <div class="popover-anchor">
+        <button id="btn-appearance" class="pill-btn" title="Màu nền dịu mắt, cỡ chữ &amp; độ ấm" aria-expanded="false" aria-controls="appearance-popover">
+          <span class="aa-icon">Aa</span>
+        </button>
+
+        <!-- Appearance & Eye-Comfort Popover -->
+        <div id="appearance-popover" class="popover-panel" hidden role="dialog" aria-label="Tùy chỉnh hiển thị dịu mắt">
+          <div class="pop-section">
+            <div class="pop-title">Bảng màu dịu mắt</div>
+            <div class="theme-grid" id="theme-grid">
+              <button class="theme-chip active" data-theme-val="milk-tea">
+                <span class="swatch swatch-milk-tea"></span>
+                <span>Trà Sữa</span>
+              </button>
+              <button class="theme-chip" data-theme-val="parchment">
+                <span class="swatch swatch-parchment"></span>
+                <span>Giấy Be</span>
+              </button>
+              <button class="theme-chip" data-theme-val="matcha">
+                <span class="swatch swatch-matcha"></span>
+                <span>Matcha Sữa</span>
+              </button>
+              <button class="theme-chip" data-theme-val="night-cocoa">
+                <span class="swatch swatch-night-cocoa"></span>
+                <span>Trà Đêm</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="pop-section">
+            <div class="pop-title">Kiểu chữ đọc lâu</div>
+            <div class="seg-control" id="font-seg">
+              <button class="seg-btn active" data-font-val="sans">Tròn Mềm (Sans)</button>
+              <button class="seg-btn" data-font-val="serif">Sách In (Serif)</button>
+            </div>
+          </div>
+
+          <div class="pop-section">
+            <div class="pop-row">
+              <span class="pop-title">Cỡ chữ</span>
+              <span id="font-size-val" class="pop-value">18.5px</span>
+            </div>
+            <div class="stepper-row">
+              <button id="btn-font-dec" class="step-btn" title="Giảm cỡ chữ ([)">A−</button>
+              <input id="range-font-size" type="range" min="15" max="24" step="0.5" value="18.5" />
+              <button id="btn-font-inc" class="step-btn" title="Tăng cỡ chữ (])">A+</button>
+            </div>
+          </div>
+
+          <div class="pop-section">
+            <div class="pop-title">Giãn dòng (chống nhảy dòng khi chép)</div>
+            <div class="seg-control" id="lh-seg">
+              <button class="seg-btn" data-lh-val="1.6">Gọn</button>
+              <button class="seg-btn active" data-lh-val="1.85">Thoáng</button>
+              <button class="seg-btn" data-lh-val="2.1">Rất rộng</button>
+            </div>
+          </div>
+
+          <div class="pop-section">
+            <div class="pop-title">Độ rộng trang giấy</div>
+            <div class="seg-control" id="width-seg">
+              <button class="seg-btn" data-width-val="narrow">Hẹp</button>
+              <button class="seg-btn active" data-width-val="standard">Chuẩn</button>
+              <button class="seg-btn" data-width-val="wide">Rộng</button>
+            </div>
+          </div>
+
+          <div class="pop-section">
+            <div class="pop-row">
+              <span class="pop-title">Lọc ánh sáng xanh (lớp hổ phách)</span>
+              <span id="warmth-val" class="pop-value">0%</span>
+            </div>
+            <input id="range-warmth" type="range" min="0" max="20" step="2" value="0" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="workspace" id="workspace">
+    <!-- Left Collapsible TOC Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Mục lục và tiến độ học">
+      <div class="sidebar-header">
+        <div class="progress-summary">
+          <div class="progress-row">
+            <span class="progress-label">Tiến độ thuộc bài</span>
+            <span id="progress-text" class="progress-num">0 / 0</span>
+          </div>
+          <div class="progress-track">
+            <div id="progress-bar-copying" class="progress-fill copying" style="width:0%"></div>
+            <div id="progress-bar-done" class="progress-fill done" style="width:0%"></div>
+          </div>
+          <div class="progress-legend">
+            <span><i class="dot dot-done"></i>Đã thuộc: <b id="stat-done">0</b></span>
+            <span><i class="dot dot-copying"></i>Đang chép: <b id="stat-copying">0</b></span>
+          </div>
+        </div>
+
+        <div class="filter-pills" id="status-filters" role="group" aria-label="Lọc câu hỏi theo trạng thái">
+          <button class="filter-pill active" data-filter="all">Tất cả</button>
+          <button class="filter-pill" data-filter="todo">Chưa thuộc</button>
+          <button class="filter-pill" data-filter="copying">Đang chép</button>
+          <button class="filter-pill" data-filter="done">Đã thuộc</button>
+        </div>
+      </div>
+
+      <div id="toc-list" class="toc-list" role="navigation" aria-label="Danh sách chương và câu hỏi">
+        <!-- Populated by app.js -->
+      </div>
+    </aside>
+
+    <!-- Main Paper Reading Stage -->
+    <main id="reading-stage" class="reading-stage" tabindex="-1">
+      <article id="paper-sheet" class="paper-sheet">
+        <!-- Populated by app.js -->
+      </article>
+    </main>
+  </div>
+
+  <!-- Subtle Bottom Keyboard Hint Bar -->
+  <footer class="hint-bar" role="contentinfo">
+    <div class="hint-items">
+      <span><kbd>Click</kbd> hoặc <kbd>J</kbd>/<kbd>K</kbd> chuyển dòng đang chép</span>
+      <span class="sep">·</span>
+      <span><kbd>F</kbd> Tập trung</span>
+      <span class="sep">·</span>
+      <span><kbd>H</kbd> Che đáp án</span>
+      <span class="sep">·</span>
+      <span><kbd>Space</kbd> Hé lộ câu</span>
+      <span class="sep">·</span>
+      <span><kbd>Ctrl+K</kbd> Tìm nhanh</span>
+    </div>
+    <div id="cursor-indicator" class="cursor-indicator">Sẵn sàng chép bài</div>
+  </footer>
+
+  <!-- Quick Search Modal -->
+  <div id="search-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Tìm kiếm trong tài liệu">
+    <div class="search-dialog">
+      <div class="search-input-wrap">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input id="search-input" type="text" placeholder="Gõ từ khóa cần tìm (không cần gõ dấu)..." autocomplete="off" />
+        <kbd>Esc</kbd>
+      </div>
+      <div id="search-results" class="search-results">
+        <div class="search-empty">Nhập từ khóa để nhảy thẳng tới câu hoặc đoạn chứa nội dung đó.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drag & Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay" hidden>
+    <div class="drop-box">
+      <div class="drop-icon">☕</div>
+      <div class="drop-title">Thả file .docx vào đây</div>
+      <div class="drop-sub">Mở đọc ngay trên nền Trà Sữa dịu mắt — giữ nguyên bảng biểu &amp; công thức toán</div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+  <script src="data/books.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
