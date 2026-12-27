@@ -362,6 +362,15 @@
     return "blk-paragraph";
   }
 
+  function renderCardBlocksHtml(items) {
+    return items
+      .map((b) => {
+        const mmQuick = b.type === "subheading" ? "" : '<button type="button" class="blk-mm-btn" title="Mở sơ đồ tư duy đoạn này">🌿</button>';
+        return `<div class="study-block ${blockTypeClass(b.type)}" data-block-id="${escHtml(b.id)}">${mmQuick}${b.html}</div>`;
+      })
+      .join("");
+  }
+
   function renderBookContent() {
     if (!activeBook) return;
     const stats = activeBook.stats || {};
@@ -393,21 +402,10 @@
         );
       } else if (sec.kind === "card") {
         const st = getCardStatus(activeBook.id, sec.id);
-        const bodyItems = sec.items
-          .map((b) => {
-            const mmQuick = b.type === "subheading" ? "" : '<button type="button" class="blk-mm-btn" title="Mở sơ đồ tư duy đoạn này">🌿</button>';
-            return `<div class="study-block ${blockTypeClass(b.type)}" data-block-id="${escHtml(b.id)}">${mmQuick}${b.html}</div>`;
-          })
-          .join("");
-
-        const fullItemsHtml = Array.isArray(sec.fullItems) && sec.fullItems.length
-          ? `<details class="card-full-drawer">
-              <summary class="full-drawer-summary">
-                <span>📖 Xem bản đầy đủ chuẩn thi (không thừa, không thiếu · gồm cả bẫy Tầng 2)</span>
-                <span class="full-drawer-badge">${sec.fullItems.length} ý chi tiết</span>
-              </summary>
-              <div class="full-drawer-body">${sec.fullItems.map((b) => `<div class="full-drawer-item ${blockTypeClass(b.type)}">${b.html}</div>`).join("")}</div>
-            </details>`
+        const bodyItems = renderCardBlocksHtml(sec.items);
+        const hasFull = Array.isArray(sec.fullItems) && sec.fullItems.length > 0;
+        const detailToggleBtn = hasFull
+          ? `<button type="button" class="card-detail-btn" data-mode="concise" title="Chuyển giữa bản cô đọng dễ học và bản đầy đủ chuẩn thi">📖 Bản đầy đủ</button>`
           : "";
 
         partsHtml.push(`
@@ -415,6 +413,7 @@
             <div class="card-header">
               <h3 class="card-title">${sec.titleHtml || escHtml(sec.title)}</h3>
               <div class="card-actions">
+                ${detailToggleBtn}
                 <button type="button" class="card-mm-btn" title="Mở Sơ đồ tư duy hoàn chỉnh của cả câu này">🌿 Sơ đồ câu</button>
                 <button class="status-btn" data-active="${st}" title="Bấm để chuyển: Chưa thuộc → Đang chép → Đã thuộc">${STATUS_LABEL[st]}</button>
               </div>
@@ -427,7 +426,6 @@
               </div>
             </div>
             <div class="card-body">${bodyItems}</div>
-            ${fullItemsHtml}
           </section>
         `);
       }
@@ -1438,7 +1436,23 @@
   }
 
   paperSheetEl.addEventListener("click", (e) => {
-    if (e.target.closest(".card-full-drawer")) return;
+    const detailBtn = e.target.closest(".card-detail-btn");
+    if (detailBtn) {
+      const card = detailBtn.closest(".study-card");
+      if (!card || !activeBook) return;
+      const sec = activeBook.sections.find((s) => s.kind === "card" && s.id === card.dataset.cardId);
+      if (!sec || !Array.isArray(sec.fullItems) || !sec.fullItems.length) return;
+      const nextFull = detailBtn.dataset.mode !== "full";
+      detailBtn.dataset.mode = nextFull ? "full" : "concise";
+      detailBtn.textContent = nextFull ? "⚡ Bản cô đọng" : "📖 Bản đầy đủ";
+      detailBtn.classList.toggle("is-full", nextFull);
+      const bodyEl = card.querySelector(".card-body");
+      if (bodyEl) bodyEl.innerHTML = renderCardBlocksHtml(nextFull ? sec.fullItems : sec.items);
+      readableBlocks = Array.from(paperSheetEl.querySelectorAll(".study-block"));
+      updateRecallCounters();
+      showToast(nextFull ? "Đang xem: Bản đầy đủ chuẩn thi" : "Đang xem: Bản cô đọng dễ học");
+      return;
+    }
     const cardMmBtn = e.target.closest(".card-mm-btn");
     if (cardMmBtn) {
       const card = cardMmBtn.closest(".study-card");
