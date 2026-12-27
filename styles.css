@@ -973,6 +973,71 @@ body.recall-mode .study-block:not(.block-revealed) .blk-mm-btn {
   padding-left: 24px;
 }
 
+/* Collapsible Full Exam-Ready Drawer (QTDN 2-layer study view) */
+.card-full-drawer {
+  margin-top: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--bg-formula);
+  overflow: hidden;
+  transition: border-color var(--transition);
+}
+.card-full-drawer[open] {
+  border-color: var(--accent);
+}
+.full-drawer-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.9em;
+  font-weight: 600;
+  color: var(--ink-heading);
+  user-select: none;
+}
+.full-drawer-summary::-webkit-details-marker {
+  display: none;
+}
+.full-drawer-summary::before {
+  content: "▸";
+  color: var(--accent);
+  font-size: 0.95em;
+  margin-right: 4px;
+  transition: transform 160ms ease;
+}
+.card-full-drawer[open] .full-drawer-summary::before {
+  transform: rotate(90deg);
+}
+.full-drawer-badge {
+  margin-left: auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  font-size: 0.78em;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.full-drawer-body {
+  padding: 8px 16px 14px;
+  border-top: 1px solid var(--border-soft);
+  border-left: 3px solid var(--accent);
+  line-height: 1.85;
+}
+.full-drawer-item {
+  margin: 6px 0;
+}
+.full-drawer-item.blk-subheading {
+  margin-top: 12px;
+  margin-bottom: 4px;
+}
+.full-drawer-item.blk-bullet {
+  padding-left: 16px;
+}
+
 .blk-formula {
   background: var(--bg-formula);
   border: 1px solid var(--border-soft);

@@ -400,6 +400,16 @@
           })
           .join("");
 
+        const fullItemsHtml = Array.isArray(sec.fullItems) && sec.fullItems.length
+          ? `<details class="card-full-drawer">
+              <summary class="full-drawer-summary">
+                <span>📖 Xem bản đầy đủ chuẩn thi (không thừa, không thiếu · gồm cả bẫy Tầng 2)</span>
+                <span class="full-drawer-badge">${sec.fullItems.length} ý chi tiết</span>
+              </summary>
+              <div class="full-drawer-body">${sec.fullItems.map((b) => `<div class="full-drawer-item ${blockTypeClass(b.type)}">${b.html}</div>`).join("")}</div>
+            </details>`
+          : "";
+
         partsHtml.push(`
           <section id="${escHtml(sec.id)}" class="study-card" data-card-id="${escHtml(sec.id)}" data-status="${st}">
             <div class="card-header">
@@ -417,6 +427,7 @@
               </div>
             </div>
             <div class="card-body">${bodyItems}</div>
+            ${fullItemsHtml}
           </section>
         `);
       }
@@ -1427,6 +1438,7 @@
   }
 
   paperSheetEl.addEventListener("click", (e) => {
+    if (e.target.closest(".card-full-drawer")) return;
     const cardMmBtn = e.target.closest(".card-mm-btn");
     if (cardMmBtn) {
       const card = cardMmBtn.closest(".study-card");
